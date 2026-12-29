@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>XIKM ARG · PV 2026</title>
+  <link rel="icon" href="./assets/arg/favicon.png" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="gl" width="1920" height="1080"></canvas>
+    <div id="ui"></div>
+    <div id="overlay">
+      <div id="bar-top"></div>
+      <div id="bar-bottom"></div>
+      <div id="watermark" class="slot" data-slot="watermark"></div>
+      <div id="flash"></div>
+    </div>
+    <div id="hud">
+      <button id="btn-play" title="播放/暂停 (空格)">❚❚</button>
+      <span id="time">00:00.00 / 01:30.88</span>
+      <input id="seek" type="range" min="0" max="90.88" step="0.01" value="0" />
+      <button id="btn-sound" title="开启/关闭声音 (M)">🔇 静音</button>
+    </div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

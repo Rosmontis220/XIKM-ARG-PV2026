@@ -1,0 +1,95 @@
+:root {
+  --f-din: "Bahnschrift", "DIN Alternate", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --f-ui: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", Arial, sans-serif;
+  --f-mono: Consolas, "Cascadia Mono", "Courier New", monospace;
+  --cream: #f2eed8;
+  --mint: #bfe6df;
+  --teal: #79aeb2;
+  --teal-d: #2c4a4e;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  background: #000; overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#stage {
+  position: absolute; left: 50%; top: 50%;
+  width: 1920px; height: 1080px;
+  transform-origin: center center;
+  background: #000; overflow: hidden;
+  font-family: var(--f-ui);
+  color: #fff;
+}
+
+#gl {
+  position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: block;
+}
+
+#ui { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; }
+#ui > .shot { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: none; overflow: hidden; }
+#ui > .shot.on { display: block; }
+
+#overlay { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
+#bar-top, #bar-bottom { position: absolute; left: 0; width: 1920px; background: #000; display: none; z-index: 20; }
+#bar-top { top: 0; height: 58px; }
+#bar-bottom { bottom: 0; height: 130px; }
+#watermark {
+  position: absolute; left: 22px; top: 26px; height: 36px; line-height: 36px;
+  font-family: var(--f-ui); font-weight: 700; font-size: 27px; letter-spacing: 2px;
+  color: rgba(235, 240, 240, .62); z-index: 25; display: none; white-space: nowrap;
+}
+#watermark .wm-b { font-family: var(--f-din); font-weight: 800; letter-spacing: 4px; margin-left: 14px; font-size: 30px; }
+#flash { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #fff; opacity: 0; z-index: 30; }
+
+/* generic absolutely positioned text block in 1920x1080 space */
+.t { position: absolute; left: 0; top: 0; white-space: nowrap; transform-origin: 0 0; line-height: 1; will-change: transform, opacity; margin: 0; }
+.center { text-align: center; }
+.din { font-family: var(--f-din); }
+.mono { font-family: var(--f-mono); }
+.ui { font-family: var(--f-ui); }
+.micro { font-family: var(--f-mono); font-size: 12px; letter-spacing: .12em; color: rgba(255,255,255,.72); font-weight: 400; }
+.cream { color: var(--cream); }
+.glow-w { text-shadow: 0 0 6px rgba(255,255,255,.85), 0 0 22px rgba(190,235,240,.45); }
+.teal { color: var(--teal); }
+
+/* 档案蒙太奇（70.8–77.0s）用到的字体族 */
+.serif { font-family: "Palatino Linotype", "Book Antiqua", Georgia, "Noto Serif SC", "Source Han Serif CN", "SimSun", serif; }
+.serif-en { font-family: "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif; }
+.cserif { font-family: "Noto Serif SC", "Source Han Serif CN", "STSong", "SimSun", "Songti SC", serif; }
+.cond { font-family: "Arial Narrow", "Bahnschrift", "DIN Alternate", Arial, sans-serif; }
+
+/* slot debug (?slots=1) */
+body.slots .slot {
+  outline: 1px dashed rgba(255, 80, 80, .9) !important; outline-offset: 2px;
+}
+body.slots .slot::after {
+  content: attr(data-slot); position: absolute; left: 0; top: -14px; font: 10px/1 var(--f-mono);
+  color: #ff5050; letter-spacing: 0; white-space: nowrap; text-shadow: none; z-index: 9999;
+}
+
+/* ---------- 底部控件条 HUD（默认隐藏，按 H 键显隐） ---------- */
+#hud {
+  position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 16px;
+  padding: 12px 22px; border-radius: 999px;
+  background: rgba(8, 10, 10, .66); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, .16);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .45);
+  color: #ececec; font-family: var(--f-mono); font-size: 20px; line-height: 1;
+  letter-spacing: .04em; z-index: 40; white-space: nowrap;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .2s ease, visibility .2s;
+}
+#hud.on { opacity: 1; visibility: visible; pointer-events: auto; }
+#hud button {
+  font: inherit; color: #ececec; cursor: pointer; line-height: 1;
+  background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 999px; padding: 8px 16px;
+}
+#hud button:hover { background: rgba(255, 255, 255, .16); }
+#hud #time { min-width: 220px; text-align: center; font-variant-numeric: tabular-nums; }
+#hud #seek { width: 460px; height: 6px; accent-color: #e5b246; cursor: pointer; }
