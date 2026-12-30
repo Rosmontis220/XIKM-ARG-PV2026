@@ -108,26 +108,45 @@ export function shotTablets(app) {
     foot.textContent = Array.from({ length: 12 }, () => `${TXT.tabLabelB}      ${TXT.tabLabelC}      ${TXT.tabNo}      ${TXT.tabFooter}`).join('        ');
     r.appendChild(foot);
 
-    // 竖条定义：每列由若干段组成（photo / dark / band / halftone）
+    // 竖条定义：每列是一条“无限长条”——左一/左三顶端固定向下伸出、左二底端固定向上伸出、右侧一条静止
     const COLS = [
-      { x: 270, y: 124, w: 118, segs: [['photo', 104], ['dark', 330], ['band', 78], ['dark', 66], ['halftone', 84]], seed: 3, tag: true },
-      { x: 432, y: 480, w: 86, segs: [['photo', 210], ['dark', 46], ['photo', 114]], seed: 5, tagLabel: true },
-      { x: 732, y: 120, w: 122, segs: [['photo', 100], ['dark', 250], ['band', 74]], seed: 7 },
-      { x: 1548, y: 124, w: 106, segs: [['photo', 180], ['dark', 256], ['band', 70], ['dark', 46], ['photo', 150]], seed: 9, tag: true },
+      // 左一：顶端固定，随时间向下伸长（内容随伸长从顶部流出）
+      { x: 270, y: 124, w: 118, anchor: 'top', ext0: 540, extSp: 330, segs: [['photo', 104], ['dark', 330], ['band', 78], ['dark', 66], ['halftone', 84]], seed: 3, tag: true },
+      // 左二：底端固定，随时间向上伸长（长条顶端带着前沿内容上移）
+      { x: 432, w: 86, anchor: 'bottom', ext0: 430, extSp: 300, segs: [['photo', 160], ['dark', 30], ['photo', 220], ['dark', 46], ['photo', 120], ['halftone', 70]], seed: 5, tagLabel: true },
+      // 左三：顶端固定，向下伸长
+      { x: 732, y: 120, w: 122, anchor: 'top', ext0: 230, extSp: 450, segs: [['photo', 100], ['dark', 250], ['band', 74], ['dark', 60], ['photo', 130]], seed: 7 },
+      // 右侧：静止长条
+      { x: 1548, y: 124, w: 106, anchor: 'static', segs: [['photo', 180], ['dark', 256], ['band', 70], ['dark', 46], ['photo', 150], ['band', 56], ['photo', 120]], seed: 9, tag: true },
     ];
     for (const c of COLS) {
       const col = { ...c, segEls: [] };
-      let y = c.y;
-      for (const [kind, h] of c.segs) {
-        const cv = canvasEl(c.w, h, c.x, y, c.w, h);
-        col.segEls.push({ cv, kind, h, y, seed: c.seed + y });
-        r.appendChild(cv);
-        y += h;
+      const totalH = c.segs.reduce((a, [, h]) => a + h, 0);
+      // 列窗口（裁剪，长度随时间增长）+ 循环轨道（首尾相接的多份胶片，任意长度/偏移都能无缝衔接）
+      const wrapEl = document.createElement('div');
+      const initExt = c.anchor === 'static' ? totalH : c.ext0;
+      const initTop = c.anchor === 'bottom' ? 1080 - initExt : c.y;
+      Object.assign(wrapEl.style, { position: 'absolute', left: c.x + 'px', top: initTop + 'px', width: c.w + 'px', height: initExt + 'px', overflow: 'hidden' });
+      const trackEl = document.createElement('div');
+      Object.assign(trackEl.style, { position: 'absolute', left: '0px', top: '0px', width: c.w + 'px', willChange: 'transform' });
+      wrapEl.appendChild(trackEl); r.appendChild(wrapEl);
+      const kMin = c.anchor === 'top' ? -1 : 0;
+      const kMax = c.anchor === 'static' ? 0 : Math.ceil(1120 / totalH);
+      for (let k = kMin; k <= kMax; k++) {
+        let y = 0;
+        for (const [kind, h] of c.segs) {
+          const cv = canvasEl(c.w, h, 0, k * totalH + y, c.w, h);
+          trackEl.appendChild(cv);
+          col.segEls.push({ cv, kind, h, y, seed: c.seed + y });
+          y += h;
+        }
       }
-      col.totalH = y - c.y;
+      col.totalH = totalH; col.wrapEl = wrapEl; col.trackEl = trackEl;
       // 首帧绘制
       columns.push(col);
     }
+    // 底部网点地面重新压到竖条之上（与原片一致：下伸的竖条没入网点地面）
+    r.appendChild(footCv); r.appendChild(foot);
     const paintCols = (tick) => {
       for (const col of columns) for (const sgm of col.segEls) {
         const x = sgm.cv.getContext('2d'); const w = sgm.cv.width, h = sgm.cv.height;
@@ -174,11 +193,24 @@ export function shotTablets(app) {
     const tick = Math.floor(t * 12.5);
     if (s._tick !== tick) { s._tick = tick; s.paintCols(tick); }
     const rnd = mulberry32(tick * 41 + 9);
-    // 竖条故障抖动（轻微水平偏移）
+    // 竖条故障抖动（轻微水平偏移）+ 无限长条伸缩：左一/左三自顶向下伸长，左二自底向上伸长，右侧静止
+    const lt = t - 13.80;
     columns.forEach((col, ci) => {
       const j = (tick % 3 === 0) ? (rnd() - 0.5) * 10 : 0;
       const jy = (rnd() - 0.5) * 2;
-      for (const sgm of col.segEls) sgm.cv.style.transform = `translate(${j.toFixed(1)}px, ${jy.toFixed(1)}px)`;
+      col.wrapEl.style.transform = `translateX(${j.toFixed(1)}px)`;
+      if (col.anchor === 'static') { col.trackEl.style.transform = `translateY(${jy.toFixed(2)}px)`; return; }
+      const ext = Math.max(40, col.ext0 + lt * col.extSp);
+      if (col.anchor === 'top') {
+        col.wrapEl.style.top = col.y + 'px';
+        col.wrapEl.style.height = ext.toFixed(1) + 'px';
+        const off = ((ext % col.totalH) + col.totalH) % col.totalH;     // 内容随伸长自顶部向下流出
+        col.trackEl.style.transform = `translateY(${(off + jy).toFixed(2)}px)`;
+      } else {
+        col.wrapEl.style.top = (1080 - ext).toFixed(1) + 'px';
+        col.wrapEl.style.height = ext.toFixed(1) + 'px';
+        col.trackEl.style.transform = `translateY(${jy.toFixed(2)}px)`;  // 内容随前沿一起上移
+      }
     });
     emblem.style.transform = `scale(${(1 + 0.03 * Math.sin(t * 22)).toFixed(3)})`;
     emblem.style.filter = `brightness(${(0.92 + 0.12 * rnd()).toFixed(2)})`;
@@ -199,83 +231,289 @@ export function shotTablets(app) {
 // ════════════════════════════════════════════════════════════════════════════
 export function shotConveyor(app) {
   const s = makeDOM(app, 'conveyor', 14.76, 15.80);
-  let svg, plates = [], panes = [], hero, heroCv, wrap;
-  const glitchDots = (cv, tick, seed) => {
-    const x = cv.getContext('2d'); const w = cv.width, h = cv.height; const rnd = mulberry32(seed * 733 + tick * 17 + 3);
-    x.fillStyle = '#050c0e'; x.fillRect(0, 0, w, h);
-    for (let i = 0; i < 16; i++) {
-      const g = rnd(); x.fillStyle = g > 0.68 ? `rgba(224,244,242,${0.5 + rnd() * 0.5})` : g > 0.36 ? `rgba(100,152,158,${0.3 + rnd() * 0.45})` : `rgba(20,40,46,${0.4 + rnd() * 0.4})`;
-      x.fillRect(rnd() * w * 0.7, rnd() * h, w * (0.15 + rnd() * 0.7), 1 + rnd() * Math.max(2, h * 0.16));
+  let wrap, hudCv, hudX, glowCv, glowX, vig, track;
+  const CX = 845, CY = 492;
+  const rnd = mulberry32(5858);
+
+  // 回波点云团：每团由数十个小点聚成（参考片核心特征）
+  const blobs = [];
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * TAU, rr = 45 + Math.pow(rnd(), 0.8) * 425;
+    const n = 34 + Math.floor(rnd() * 44);
+    const spread = 10 + rnd() * 34;
+    const pts = [];
+    for (let j = 0; j < n; j++) {
+      const ga = rnd() * TAU, gr = Math.pow(rnd(), 0.6) * spread;
+      pts.push({ dx: Math.cos(ga) * gr * (1 + rnd() * 0.9), dy: Math.sin(ga) * gr * 0.82, s: 0.8 + rnd() * 1.9, ph: rnd() * TAU });
     }
+    blobs.push({ a, rr, pts, core: 2.5 + rnd() * 4.5, ph: rnd() * TAU });
+  }
+  // 中心粒子簇
+  const pips = [];
+  for (let i = 0; i < 20; i++) {
+    const a = rnd() * TAU, rr = Math.sqrt(rnd()) * 40;
+    pips.push({ a, rr, s: 1 + rnd() * 2.4, ph: rnd() * TAU });
+  }
+  // 断续虚线弧环（不同半径、随机起止与疏密）
+  const arcs = [];
+  for (let i = 0; i < 18; i++) {
+    arcs.push({ r: 105 + i * 21 + rnd() * 14, a0: rnd() * TAU, len: 0.5 + rnd() * 2.8, dash: 3 + rnd() * 13, gap: 3 + rnd() * 11, w: 0.9 + rnd() * 0.9, op: 0.4 + rnd() * 0.36 });
+  }
+  // 盘外边缘数字串 / 小方块 / 角标
+  const edge = [];
+  const erng = mulberry32(4411);
+  for (let i = 0; i < 34; i++) {
+    const left = erng() < 0.5;
+    edge.push({
+      x: left ? 40 + erng() * 230 : 1470 + erng() * 380,
+      y: 90 + erng() * 850,
+      str: String(Math.floor(erng() * 900) + 100) + (erng() < 0.4 ? '.' + Math.floor(erng() * 9) : ''),
+      op: 0.16 + erng() * 0.3, vert: erng() < 0.3, size: 10 + Math.floor(erng() * 3),
+    });
+  }
+  // 盘内细碎数据群（数字串 / 短横线 / 微方块，散布在各环带之间）
+  const inner = [];
+  const irnd = mulberry32(7723);
+  for (let i = 0; i < 46; i++) {
+    const a = irnd() * TAU, rr = 95 + irnd() * 340;
+    const kind = irnd();
+    inner.push({
+      a, rr,
+      str: kind < 0.55 ? String(Math.floor(irnd() * 900) + 100) : '',
+      line: kind >= 0.55 && kind < 0.82, box: kind >= 0.82,
+      ln: 10 + irnd() * 26, bw: 6 + irnd() * 12, bh: 4 + irnd() * 8,
+      op: 0.2 + irnd() * 0.28, rot: (irnd() - 0.5) * 1.2,
+    });
+  }
+  // 边缘数据群扩容（18 → 34）+ 短横线元素
+  const boxes = [
+    { x: 118, y: 470, w: 108, h: 84, tag: 'NIT', op: 0.55 },
+    { x: 1560, y: 420, w: 96, h: 76, tag: '(M)', op: 0.5 },
+    { x: 1650, y: 130, w: 58, h: 58, tag: '', op: 0.4 },
+    { x: 240, y: 800, w: 46, h: 46, tag: '', op: 0.35 },
+  ];
+
+  const drawHud = (tick) => {
+    const x = hudX; const W = 1920, H = 1080;
+    x.setTransform(1.5, 0, 0, 1.5, 0, 0);
+    x.clearRect(0, 0, W, H);
+    const CY2 = (a) => `rgba(96,224,224,${a})`;
+    const CY3 = (a) => `rgba(150,240,238,${a})`;
+    const CW = (a) => `rgba(224,250,250,${a})`;
+    const tw = (i) => 0.5 + 0.5 * Math.sin(tick * 0.85 + i * 2.13);
+    x.lineCap = 'round';
+
+    // ── 背景暗机械面板（比底色略亮的深块）──
+    x.fillStyle = 'rgba(10,22,26,0.42)';
+    x.fillRect(1330, 60, 420, 300); x.fillRect(1450, 700, 380, 260); x.fillRect(60, 620, 260, 200);
+    x.fillStyle = 'rgba(14,30,35,0.4)';
+    x.fillRect(1380, 100, 320, 100); x.fillRect(1500, 740, 280, 80);
+    x.strokeStyle = CY2(0.1); x.lineWidth = 1;
+    x.strokeRect(1330.5, 60.5, 420, 300); x.strokeRect(1450.5, 700.5, 380, 260);
+
+    // ── 发光层（lighter）──
+    x.save(); x.globalCompositeOperation = 'lighter';
+    x.translate(CX, CY); x.scale(1, 0.965); x.rotate(-0.05 + Math.sin(tick * 0.011) * 0.02);
+
+    // 外圈暗虚线大环
+    x.strokeStyle = CY2(0.26); x.lineWidth = 1.1; x.setLineDash([3, 7]);
+    x.beginPath(); x.arc(0, 0, 528, 0, TAU); x.stroke();
+    x.beginPath(); x.arc(0, 0, 560, rnd() * TAU, rnd() * TAU + 2.2); x.stroke(); x.setLineDash([]);
+
+    // 放射线：水平虚线贯穿 + 垂直 + 两条斜线
+    x.setLineDash([9, 8]);
+    x.strokeStyle = CY2(0.42); x.lineWidth = 1.2;
+    x.beginPath(); x.moveTo(-640, 0); x.lineTo(640, 0); x.stroke();
+    x.beginPath(); x.moveTo(0, -560); x.lineTo(0, 560); x.stroke();
+    x.strokeStyle = CY2(0.3);
+    x.beginPath(); x.moveTo(-450, -450); x.lineTo(450, 450); x.stroke();
+    x.setLineDash([]);
+    // 中心向右下的实线箭头虚线
+    x.strokeStyle = CY3(0.4); x.setLineDash([6, 6]);
+    x.beginPath(); x.moveTo(40, 30); x.lineTo(230, 170); x.stroke(); x.setLineDash([]);
+    x.strokeStyle = CY3(0.5); x.lineWidth = 1.4;
+    x.beginPath(); x.moveTo(230, 170); x.lineTo(216, 158); x.moveTo(230, 170); x.lineTo(214, 176); x.stroke();
+
+    // 实线基准环
+    x.strokeStyle = CY2(0.5); x.lineWidth = 1.4;
+    x.beginPath(); x.arc(0, 0, 372, 0, TAU); x.stroke();
+    x.strokeStyle = CY2(0.32); x.beginPath(); x.arc(0, 0, 160, 0, TAU); x.stroke();
+
+    // 断续虚线弧环
+    arcs.forEach((c, i) => {
+      x.strokeStyle = CY2(c.op * (0.75 + 0.25 * tw(i))); x.lineWidth = c.w;
+      x.setLineDash([c.dash, c.gap]);
+      x.beginPath(); x.arc(0, 0, c.r, c.a0, c.a0 + c.len); x.stroke();
+      x.setLineDash([]);
+    });
+
+    // 密集角度刻度环（每 2°）+ 数字（每 20°，径向朝向）
+    for (let i = 0; i < 180; i++) {
+      const a = i / 180 * TAU, long = i % 5 === 0;
+      const r0 = 438, r1 = 438 + (long ? 15 : 7);
+      x.strokeStyle = CY2(long ? 0.72 : 0.45); x.lineWidth = long ? 1.8 : 1.1;
+      x.beginPath(); x.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); x.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); x.stroke();
+      if (i % 10 === 0) {
+        x.save(); x.rotate(a); x.translate(0, 472); x.rotate(Math.PI / 2);
+        x.fillStyle = CY2(0.62); x.font = '13px Consolas,monospace'; x.textAlign = 'center';
+        x.fillText(String(i * 2).padStart(3, '0'), 0, 4); x.restore();
+      }
+    }
+
+    // 扫描线（快转）+ 宽扇形尾迹
+    const sa = tick * 0.11;
+    const wedge = x.createRadialGradient(0, 0, 30, 0, 0, 440);
+    wedge.addColorStop(0, CY2(0.16)); wedge.addColorStop(0.75, CY2(0.06)); wedge.addColorStop(1, CY2(0));
+    x.fillStyle = wedge;
+    x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 440, sa - 0.95, sa); x.closePath(); x.fill();
+    for (let k = 0; k < 3; k++) {
+      const aa = sa - k * 0.05;
+      const sg = x.createLinearGradient(0, 0, Math.cos(aa) * 440, Math.sin(aa) * 440);
+      sg.addColorStop(0, CY2(k === 0 ? 0.7 : 0.22)); sg.addColorStop(1, CY2(0));
+      x.strokeStyle = sg; x.lineWidth = k === 0 ? 2.6 : 2;
+      x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(aa) * 440, Math.sin(aa) * 440); x.stroke();
+    }
+
+    // 盘内细碎数据群
+    for (const c of inner) {
+      const px = Math.cos(c.a) * c.rr, py = Math.sin(c.a) * c.rr;
+      x.save(); x.translate(px, py); x.rotate(c.rot);
+      const k = 0.7 + 0.3 * Math.sin(tick * 0.6 + c.rr);
+      if (c.str) {
+        x.fillStyle = CY2(c.op * k); x.font = '10px Consolas,monospace';
+        x.fillText(c.str, 0, 0);
+      } else if (c.line) {
+        x.strokeStyle = CY2(c.op * k); x.lineWidth = 1.4;
+        x.beginPath(); x.moveTo(-c.ln / 2, 0); x.lineTo(c.ln / 2, 0); x.stroke();
+      } else {
+        x.strokeStyle = CY2(c.op * k); x.lineWidth = 1;
+        x.strokeRect(-c.bw / 2, -c.bh / 2, c.bw, c.bh);
+      }
+      x.restore();
+    }
+
+    // 回波点云团（双层点模拟辉光）
+    blobs.forEach((b, bi) => {
+      const px = Math.cos(b.a) * b.rr, py = Math.sin(b.a) * b.rr;
+      const bk = 0.75 + 0.25 * Math.sin(tick * 0.7 + b.ph);
+      x.save(); x.translate(px, py);
+      for (const p of b.pts) {
+        const k = (0.4 + 0.6 * Math.sin(tick * 1.1 + p.ph)) * bk;
+        x.fillStyle = CY2(0.19 * k);
+        x.beginPath(); x.arc(p.dx, p.dy, p.s * 3.2, 0, TAU); x.fill();
+        x.fillStyle = CY3(0.55 * k);
+        x.beginPath(); x.arc(p.dx, p.dy, p.s, 0, TAU); x.fill();
+        if (p.s > 2.1) { x.fillStyle = CW(0.42 * k); x.beginPath(); x.arc(p.dx, p.dy, p.s * 0.45, 0, TAU); x.fill(); }
+      }
+      // 团块核心亮点
+      x.shadowColor = CY3(0.9); x.shadowBlur = 22;
+      x.fillStyle = CW(0.8 * bk);
+      x.beginPath(); x.arc(0, 0, b.core * bk, 0, TAU); x.fill();
+      x.shadowBlur = 0;
+      x.restore();
+    });
+
+    // 中心内圈细刻度 + 8 段小弧 + 微数据
+    x.strokeStyle = CY2(0.4); x.lineWidth = 1;
+    for (let i = 0; i < 24; i++) {
+      const a = i / 24 * TAU;
+      x.beginPath(); x.moveTo(Math.cos(a) * 96, Math.sin(a) * 96); x.lineTo(Math.cos(a) * 106, Math.sin(a) * 106); x.stroke();
+    }
+    for (let k = 0; k < 8; k++) {
+      const a0 = k * TAU / 8 + 0.06;
+      x.strokeStyle = CY2(0.3);
+      x.beginPath(); x.arc(0, 0, 120, a0, a0 + TAU / 8 - 0.12); x.stroke();
+    }
+    x.fillStyle = CY2(0.4); x.font = '10px Consolas,monospace'; x.textAlign = 'center';
+    x.save(); x.rotate(0.5); x.translate(0, -140); x.rotate(Math.PI / 2);
+    x.fillText('0.87', 0, 0); x.restore();
+    x.save(); x.rotate(2.6); x.translate(0, -146); x.rotate(Math.PI / 2);
+    x.fillText('S-4', 0, 0); x.restore();
+    x.textAlign = 'left';
+
+    // 中心 C 弧（开口朝右下）+ 白核 + 黄点
+    x.save(); x.shadowColor = CY3(0.95); x.shadowBlur = 18;
+    x.strokeStyle = CY3(1); x.lineWidth = 5;
+    x.beginPath(); x.arc(0, 0, 54, Math.PI * 0.30, Math.PI * 1.72); x.stroke(); x.restore();
+    pips.forEach((p, i) => {
+      const k = 0.4 + 0.6 * Math.sin(tick * 1.2 + p.ph);
+      x.fillStyle = CW(0.65 * k);
+      x.beginPath(); x.arc(Math.cos(p.a) * p.rr, Math.sin(p.a) * p.rr, p.s, 0, TAU); x.fill();
+    });
+    x.shadowColor = CW(0.9); x.shadowBlur = 16;
+    x.fillStyle = CW(1); x.beginPath(); x.arc(0, 0, 4.5, 0, TAU); x.fill();
+    x.shadowBlur = 0;
+    x.fillStyle = 'rgba(255,206,96,0.95)'; x.shadowColor = 'rgba(255,206,96,0.9)'; x.shadowBlur = 10;
+    x.beginPath(); x.arc(26, -8, 4, 0, TAU); x.fill(); x.shadowBlur = 0;
+    x.restore(); // lighter + 平移结束
+
+    // ── 盘外数据群（普通混合）──
+    for (const e of edge) {
+      x.fillStyle = CY2(e.op * (0.7 + 0.3 * Math.sin(tick * 0.6 + e.x)));
+      x.font = e.size + 'px Consolas,monospace';
+      if (e.vert) {
+        x.save(); x.translate(e.x, e.y); x.rotate(Math.PI / 2);
+        x.fillText(e.str, 0, 0); x.restore();
+      } else x.fillText(e.str, e.x, e.y);
+    }
+    for (const b of boxes) {
+      const k = 0.7 + 0.3 * Math.sin(tick * 0.5 + b.x);
+      x.strokeStyle = CY2(b.op * k); x.lineWidth = 1.3;
+      x.strokeRect(b.x, b.y, b.w, b.h);
+      // 四角小角标
+      x.strokeStyle = CY2(b.op * k + 0.1); x.lineWidth = 2.4;
+      const c2 = 10;
+      x.beginPath();
+      x.moveTo(b.x - 4, b.y + c2); x.lineTo(b.x - 4, b.y - 4); x.lineTo(b.x + c2, b.y - 4);
+      x.moveTo(b.x + b.w - c2, b.y - 4); x.lineTo(b.x + b.w + 4, b.y - 4); x.lineTo(b.x + b.w + 4, b.y + c2);
+      x.moveTo(b.x + b.w + 4, b.y + b.h - c2); x.lineTo(b.x + b.w + 4, b.y + b.h + 4); x.lineTo(b.x + b.w - c2, b.y + b.h + 4);
+      x.moveTo(b.x + c2, b.y + b.h + 4); x.lineTo(b.x - 4, b.y + b.h + 4); x.lineTo(b.x - 4, b.y + b.h - c2);
+      x.stroke();
+      if (b.tag) {
+        x.fillStyle = CY2(b.op + 0.15); x.font = '16px Consolas,monospace'; x.textAlign = 'center';
+        x.fillText(b.tag, b.x + b.w / 2, b.y + b.h / 2 + 5); x.textAlign = 'left';
+      }
+    }
+    // 左右竖向短刻度列
+    x.strokeStyle = CY2(0.3); x.lineWidth = 1;
+    for (let i = 0; i < 6; i++) {
+      x.beginPath(); x.moveTo(96, 180 + i * 34); x.lineTo(130, 180 + i * 34); x.stroke();
+      x.beginPath(); x.moveTo(1790 - i * 26, 200 + i * 40); x.lineTo(1790 - i * 26, 232 + i * 40); x.stroke();
+    }
+    x.fillStyle = CW(0.7); x.beginPath(); x.arc(64, 356, 4.5, 0, TAU); x.fill();
+    x.beginPath(); x.arc(1856, 500, 4.5, 0, TAU); x.fill();
   };
+
   s.build = () => {
     const r = s.domRoot;
     wrap = document.createElement('div');
-    wrap.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;background:radial-gradient(ellipse at 52% 46%, #101d20 0%, #070d0f 58%, #030506 100%)';
+    wrap.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;background:radial-gradient(ellipse at 44% 46%, #071316 0%, #030709 55%, #010203 100%)';
     r.appendChild(wrap);
-
-    svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 1920 1080');
-    svg.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px';
-    svg.innerHTML = `
-      <g fill="none" stroke="rgba(200,230,230,.36)" stroke-width="1.3">
-        <path d="M 150 600 L 960 132 L 1770 600 L 960 1010 Z" opacity=".45"/>
-        <path d="M 420 600 L 960 300 L 1500 600 L 960 900 Z" opacity=".3"/>
-        <path d="M 0 604 H 470 M 1450 572 H 1920" opacity=".45"/>
-        <path d="M 860 66 L 1150 66 L 1240 118 L 950 118 Z" opacity=".28"/>
-        <path d="M 960 0 V 1080" opacity=".14"/>
-        <path d="M 640 120 V 300 M 1290 130 V 300 M 1010 150 V 260" opacity=".25"/>
-      </g>
-      <g fill="rgba(210,235,232,.55)" font-family="Consolas,monospace" font-size="13" letter-spacing="2">
-        <text x="176" y="252">CEL 00</text><text x="1512" y="256">DEP 0.00</text><text x="1512" y="276">GRID 32</text>
-      </g>`;
-    wrap.appendChild(svg);
-
-    // 斜向滑轨上的故障板
-    const N = 14;
-    for (let i = 0; i < N; i++) {
-      const w = 88 + (i % 4) * 40, h = 26 + (i % 3) * 14;
-      const cv = canvasEl(Math.round(w / 1.15), Math.round(h / 1.15), 0, 0, w, h);
-      const holder = document.createElement('div');
-      holder.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;overflow:hidden;border:1px solid rgba(200,235,235,.32)`;
-      holder.appendChild(cv); wrap.appendChild(holder);
-      plates.push({ holder, cv, w, h, i, seed: 100 + i });
-    }
-    // 玻璃竖屏
-    const PD = [
-      { x: 600, y: 160, w: 92, h: 268, tilt: 5 }, { x: 752, y: 246, w: 120, h: 330, tilt: 4 }, { x: 1204, y: 296, w: 86, h: 250, tilt: 3 },
-      { x: 1356, y: 206, w: 110, h: 300, tilt: -2 }, { x: 1002, y: 146, w: 74, h: 200, tilt: 2, tag: true },
-    ];
-    for (const p of PD) {
-      const d = document.createElement('div');
-      d.style.cssText = `position:absolute;left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px;transform:rotate(${p.tilt}deg);background:linear-gradient(160deg, rgba(150,200,205,.22), rgba(15,30,34,.34) 45%, rgba(120,180,186,.14));border:1px solid rgba(200,235,235,.4);box-shadow:0 0 26px rgba(120,190,195,.10)`;
-      d.innerHTML = `<div style="position:absolute;left:10%;top:7%;width:80%;height:86%;border:1px solid rgba(200,235,235,.22)"></div><div style="position:absolute;left:12%;bottom:9%;width:62%;height:20px;background:repeating-linear-gradient(90deg, rgba(220,242,240,.55) 0 2px, transparent 2px 7px);opacity:.65"></div>`;
-      if (p.tag) { const tg = document.createElement('div'); tg.textContent = TXT.tabFooter.slice(0, 9); tg.style.cssText = 'position:absolute;left:12%;bottom:24%;font:10px Consolas,monospace;letter-spacing:1px;color:rgba(225,240,238,.8);white-space:nowrap'; d.appendChild(tg); }
-      wrap.appendChild(d); panes.push({ d, ...p });
-    }
-    // 中央主故障板
-    hero = document.createElement('div');
-    Object.assign(hero.style, { position: 'absolute', left: '742px', top: '468px', width: '300px', height: '236px', border: '1px solid rgba(205,238,238,.55)', transformOrigin: '50% 50%', boxShadow: '0 0 34px rgba(130,200,205,.18)' });
-    heroCv = canvasEl(150, 118, 0, 0, 300, 236);
-    hero.appendChild(heroCv);
-    for (const [css, pos] of [['left:-140px;top:50%;width:120px;height:1px', 1], ['right:-150px;top:20%;width:130px;height:1px', 2]]) {
-      const l = document.createElement('div'); l.style.cssText = `position:absolute;${css};background:rgba(210,236,236,.6)`; if (pos === 2) l.style.boxShadow = '0 60px 0 rgba(210,236,236,.34)'; hero.appendChild(l);
-    }
-    wrap.appendChild(hero);
+    hudCv = canvasEl(2880, 1620, 0, 0, 1920, 1080);
+    hudX = hudCv.getContext('2d');
+    wrap.appendChild(hudCv);
+    // 伪 bloom：同一画面降采样 + 模糊 + screen 叠加
+    glowCv = canvasEl(1440, 810, 0, 0, 1920, 1080);
+    glowX = glowCv.getContext('2d');
+    Object.assign(glowCv.style, { mixBlendMode: 'screen', opacity: '0.95' });
+    wrap.appendChild(glowCv);
+    vig = document.createElement('div');
+    vig.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;background:radial-gradient(ellipse at 44% 46%, rgba(0,0,0,0) 38%, rgba(0,0,0,.5) 78%, rgba(0,0,0,.8) 100%)';
+    wrap.appendChild(vig);
+    track = document.createElement('div');
+    track.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;background:repeating-linear-gradient(180deg, rgba(255,255,255,.11) 0 1px, rgba(0,0,0,0) 1px 4px);opacity:.5;mixBlendMode:overlay';
+    wrap.appendChild(track);
   };
   s.update = (t) => {
-    const lt = t - 14.76; const tick = Math.floor(t * 12.5); const rnd = mulberry32(tick * 53 + 5);
-    for (const p of plates) {
-      const u = ((p.i / 14 + lt * 0.33) % 1);
-      const x = lerp(360, 1560, u) + (p.i % 3 - 1) * 26, y = lerp(846, 372, u) + ((p.i * 37) % 60) - 20;
-      p.holder.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) skewX(-14deg) rotate(-12deg)`;
-      p.holder.style.opacity = (0.3 + 0.7 * Math.sin(u * Math.PI)).toFixed(2);
-      if ((tick + p.i) % 2 === 0) glitchDots(p.cv, tick + p.seed, p.seed);
-    }
-    for (const [i, p] of panes.entries()) p.d.style.transform = `translate(${(Math.sin(t * 1.3 + i) * 5 + lt * 12).toFixed(1)}px, ${(Math.sin(t * 0.9 + i * 1.7) * 6 - lt * 16).toFixed(1)}px) rotate(${p.tilt}deg)`;
-    hero.style.transform = `translate(${(Math.sin(t * 2.2) * 3).toFixed(1)}px, ${(Math.sin(t * 1.4) * 5 - lt * 10).toFixed(1)}px)`;
-    if (tick % 2 === 0) glitchDots(heroCv, tick + 77, 77);
-    s.domRoot.style.opacity = (seg(t, 14.76, 14.82) * (1 - seg(t, 15.66, 15.80))).toFixed(3);
+    const lt = t - 14.76; const tick = Math.floor(t * 12.5);
+    drawHud(tick);
+    glowX.clearRect(0, 0, 1440, 810);
+    glowX.filter = 'blur(9px) brightness(1.02) saturate(1.55)';
+    glowX.drawImage(hudCv, 0, 0, 1440, 810);
+    glowX.filter = 'none';
+    const zoom = 1.04 + 0.035 * (lt / 1.04);
+    hudCv.style.transform = `translate(${(Math.sin(lt * 5.3) * 5).toFixed(1)}px, ${(Math.cos(lt * 4.1) * 5).toFixed(1)}px) scale(${zoom.toFixed(4)})`;
+    s.domRoot.style.opacity = (seg(t, 14.76, 14.84) * (1 - seg(t, 15.62, 15.80))).toFixed(3);
   };
   return s;
 }

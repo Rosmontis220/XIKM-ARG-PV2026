@@ -138,7 +138,7 @@ export function shotTiles(app) {
   const s = makeGL(app, 'tiles', 37.56, 40.00, 38);
   let bgQuad, sunQuad, floorG, tiles = [], sealGlows = [];
   let ringBox, ringNum, ringTicks = [], lastLit = -1;
-  const SEAL0 = 37.72, SEAL_GAP = 0.16;      // 逐枚盖戳点亮：37.72s 起每 0.16s 一枚，39.00s 全部点亮
+  const SEAL0 = 37.82, SEAL_GAP = 0.155, FLY = 0.38;   // 逐枚镶嵌：37.82s 起每 0.155s 一枚落入槽位（飞行 0.38s），39.06s 全部就位
   s.build = () => {
     const sc = s.scene;
     bgQuad = gradQuad([0.03, 0.07, 0.085], [0.05, 0.10, 0.12], [0.03, 0.06, 0.075], { vig: 0.0 });
@@ -154,17 +154,35 @@ export function shotTiles(app) {
     sc.add(sunQuad);
 
     floorG = new THREE.Group(); sc.add(floorG); s.floorG = floorG;
-    const baseMat = new THREE.MeshBasicMaterial({ color: 0x0a171a });
+    const baseMat = new THREE.MeshBasicMaterial({ color: 0x081417 });
     // 九枚邮票（3×3 均匀分布），星幻 StarRev（第 2 枚）已预打薄码
     const W = 14.2, D = 9.42, GAP = 1.0;    // 邮票比例 475:315 ≈ 1.508
+    // 落位光柱贴图（底部亮、向上渐隐）
+    const beamCv = document.createElement('canvas'); beamCv.width = 8; beamCv.height = 128;
+    { const bx = beamCv.getContext('2d'); const g = bx.createLinearGradient(0, 128, 0, 0); g.addColorStop(0, 'rgba(190,250,246,0.95)'); g.addColorStop(0.25, 'rgba(150,236,236,0.55)'); g.addColorStop(1, 'rgba(120,220,224,0)'); bx.fillStyle = g; bx.fillRect(0, 0, 8, 128); }
+    const beamTex = new THREE.CanvasTexture(beamCv);
+    const FR = mulberry32(3801);
     for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
-      const x = (c - 1) * (W + GAP), z = -(r - 1) * (D + GAP) - 7.4;
+      const i = r * 3 + c;
+      // 排列按《腾讯文档·邮路终端解谜》1→9 顺序：第 1 枚在远端（画面上方），逐行左→右、由上到下
+      const x = (c - 1) * (W + GAP), z = (r - 1) * (D + GAP) - 7.4;
+      // 槽位：下沉的暗槽 + 四周细光框
       const base = new THREE.Mesh(new THREE.BoxGeometry(W, 0.4, D), baseMat); base.position.set(x, -0.2, z); floorG.add(base);
-      const img = app.images['arg/stamps/stamp_' + (r * 3 + c + 1) + '.jpg'];
+      const fw = W / 2 + 0.16, fd = D / 2 + 0.16, fy = 0.05;
+      const fp = new Float32Array([-fw, fy, -fd, fw, fy, -fd, fw, fy, -fd, fw, fy, fd, fw, fy, fd, -fw, fy, fd, -fw, fy, fd, -fw, fy, -fd]);
+      const frame = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(fp, 3)), new THREE.LineBasicMaterial({ color: 0x9ff2f4, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
+      frame.position.set(x, 0, z); floorG.add(frame);
+      // 邮票本体：挂在组上，逐枚从上方旋转落入槽位
+      const grp = new THREE.Group(); grp.position.set(x, 0.012, z); floorG.add(grp);
+      const img = app.images['arg/stamps/stamp_' + (i + 1) + '.jpg'];
       const tex = new THREE.Texture(img); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.needsUpdate = true;
       const st = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: tex }));
-      st.rotation.x = -Math.PI / 2; st.position.set(x, 0.012, z); floorG.add(st);
-      tiles.push(st);
+      st.rotation.x = -Math.PI / 2; grp.add(st);
+      // 落位光柱（两片交叉，斜俯视角下都可见）
+      const bm0 = new THREE.MeshBasicMaterial({ map: beamTex, color: 0xaef4f2, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const beamA = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.82, 9.0), bm0); beamA.position.set(x, 4.5, z); floorG.add(beamA);
+      const beamB = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.82, 9.0), bm0.clone()); beamB.rotation.y = Math.PI / 2; beamB.position.set(x, 4.5, z); floorG.add(beamB);
+      tiles.push({ grp, st, frame, beamA, beamB, x, z, ox: (FR() - 0.5) * 3.6, oz: (FR() - 0.5) * 2.6, tx: (FR() - 0.5) * 1.15, tz: (FR() - 0.5) * 1.15, ty: (FR() > 0.5 ? 1 : -1) * (1.3 + FR() * 1.8), ph: FR() * 6.28 });
       // 盖戳点亮用的青白光斑（点亮瞬间闪一下，随后留一点余辉）
       const sg = namedGlow('teal', 0xbef8f2, 0, 1, true);
       sg.position.set(x, 0.6, z); floorG.add(sg); sealGlows.push(sg);
@@ -209,17 +227,31 @@ export function shotTiles(app) {
     // 斜向俯拍 + 缓慢横移（3×3 邮票阵，取景需覆盖全网格）
     cam.position.set(lerp(-5.0, 1.0, u), 40.5, 30.0);
     cam.lookAt(lerp(-4.0, 2.0, u), 0, -2.2);
-    cam.rotation.z = -0.30;
+    cam.rotation.z = -0.18;
     cam.fov = 40; cam.updateProjectionMatrix();
     // 39.3s 的双重曝光闪跳
     const ghost = env(t, 39.28, 39.34, 39.42, 39.56);
     s.floorG.rotation.y = 0.0;
-    // 逐枚盖戳：每枚邮票到点亮时刻闪一下青白光斑，随后留一点余辉
+    // 逐枚镶嵌：每枚邮票从上方旋转落入槽位，落点光框与光斑闪亮，随后留一点余辉
     for (let i = 0; i < 9; i++) {
-      const age = t - (SEAL0 + i * SEAL_GAP);
+      const tl = tiles[i]; const hit = SEAL0 + i * SEAL_GAP; const age = t - hit;
+      const p = clamp((t - (hit - FLY)) / FLY, 0, 1);
+      const e = Math.pow(p, 1.75);                            // 越落越快
+      const post = Math.max(0, age);
+      const settle = age >= 0 ? 0.05 * Math.exp(-post * 16) * Math.sin(post * 46) : 0;
+      tl.grp.visible = p > 0;
+      tl.grp.position.set(tl.x + tl.ox * (1 - e), 0.012 + (1 - e) * 9.5 + settle, tl.z + tl.oz * (1 - e));
+      tl.grp.rotation.set(tl.tx * (1 - e), tl.ty * (1 - e), tl.tz * (1 - e));
+      tl.grp.scale.setScalar(lerp(0.58, 1, e) * (1 - settle * 0.7));
+      // 槽位光框：待镶嵌时缓慢呼吸，下落时增强，落位瞬间最亮
+      const fo = p <= 0 ? 0.2 + 0.1 * Math.sin(t * 5 + tl.ph) : p < 1 ? 0.32 + 0.5 * Math.sin(p * Math.PI) : 0.34 + 0.62 * Math.exp(-post * 8);
+      tl.frame.material.opacity = fo;
+      // 落位光柱
+      const bo = p > 0 && p < 1 ? Math.sin(p * Math.PI) * 0.5 : age >= 0 ? 0.18 * Math.exp(-age * 7) : 0;
+      tl.beamA.material.opacity = bo; tl.beamB.material.opacity = bo;
       const gl = sealGlows[i];
-      gl.material.opacity = age >= 0 ? (0.07 + 0.78 * Math.exp(-age * 10)) : 0;
-      gl.scale.setScalar(15 + 8 * (age >= 0 ? Math.exp(-age * 10) : 0));
+      gl.material.opacity = age >= 0 ? (0.07 + 0.86 * Math.exp(-age * 10)) : 0;
+      gl.scale.setScalar(15 + 9 * (age >= 0 ? Math.exp(-age * 10) : 0));
     }
     // 槽位环：前 n 格点亮（30 格对应 30 槽位），计数器 00→09
     const nLit = clamp(Math.floor((t - SEAL0) / SEAL_GAP) + 1, 0, 9);
@@ -807,9 +839,9 @@ export function shotBlue(app) {
     bgQuad = screenQuad(/* glsl */`
       uniform float uT, uDark; varying vec2 vUv;
       void main(){
-        vec2 p = vUv; vec3 c = mix(vec3(0.16, 0.27, 0.29), vec3(0.25, 0.37, 0.39), smoothstep(0.0, 1.0, 1.0 - abs(p.y - 0.55) * 1.4));
+        vec2 p = vUv; vec3 c = mix(vec3(0.19, 0.32, 0.35), vec3(0.29, 0.43, 0.45), smoothstep(0.0, 1.0, 1.0 - abs(p.y - 0.55) * 1.4));
         // 下方略亮
-        c += vec3(0.05, 0.075, 0.075) * smoothstep(0.55, 0.0, p.y);
+        c += vec3(0.06, 0.09, 0.09) * smoothstep(0.55, 0.0, p.y);
         // 细网格
         vec2 g = abs(fract(p * vec2(38.0, 21.0)) - 0.5);
         float gl = smoothstep(0.47, 0.5, max(g.x, g.y));
@@ -824,27 +856,53 @@ export function shotBlue(app) {
     sc.add(bgQuad);
 
     root = new THREE.Group(); sc.add(root); s.root = root;
-    const fillMat = () => new THREE.MeshBasicMaterial({ color: 0x86d2d6, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    // 倒置全息机械：ring_station + ship_carrier + engine_pod
-    const mk = (name, pos, rot, scl, edgeOp = 0.78) => {
-      const g = instance(app, name, fillMat());
-      addEdges(g, 0xf2f4e2, edgeOp, 24);
+    const fillMat = (op = 0.42) => new THREE.MeshBasicMaterial({ color: 0x3d8490, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide });
+    // 倒置全息机械群：巨型蓝图线框铺满全屏（塔 / 环站 / 航母 / 引擎舱 / 主角舰）
+    const mk = (name, pos, rot, scl, edgeOp = 0.5, fillOp = 0.42) => {
+      const g = instance(app, name, fillMat(fillOp));
+      addEdges(g, 0xe4f0e2, edgeOp, 22);
       g.position.set(...pos); g.rotation.set(...rot); g.scale.setScalar(scl);
       root.add(g); models.push(g); return g;
     };
-    mk('ring_station', [-1.8, 3.2, -12], [0.2, 0.3, 2.6], 0.62, 0.8);
-    mk('ship_carrier', [0.6, 0.2, -9], [0.35, 0.15, 1.35], 0.52, 0.85);
-    mk('engine_pod', [3.2, -1.6, -7.5], [0.2, 0.4, 2.2], 0.42, 0.85);
-    mk('ship_hero', [-3.2, -1.4, -8.0], [0.1, 0.5, 2.9], 0.36, 0.6);
+    // 远景（压暗一点）
+    mk('tower', [-4.6, 0.6, -16.5], [0.04, -0.3, 0.06], 2.0, 0.55, 0.34);
+    mk('tower', [3.8, 1.4, -16.0], [-0.04, 0.2, -0.10], 1.7, 0.55, 0.34);
+    mk('ring_station', [5.6, -2.2, -15.2], [1.0, 0.3, 0.4], 1.25, 0.55, 0.3);
+    // 中景（主体）
+    mk('ring_station', [-10.4, 3.6, -13.0], [0.3, 0.2, 2.5], 1.45, 0.82, 0.36);
+    mk('tower', [-13.8, -1.2, -12.6], [0.1, 0.4, 0.2], 1.7, 0.82, 0.36);
+    mk('tower', [12.6, 1.0, -13.4], [-0.08, 0.2, -0.24], 1.55, 0.82, 0.36);
+    mk('ship_carrier', [1.4, 5.9, -12.4], [0.25, 0.15, -0.28], 1.5, 0.85, 0.4);
+    mk('ship_carrier', [-3.8, -3.2, -11.6], [0.5, 0.35, 1.42], 1.35, 0.85, 0.4);
+    // 近景（更大更亮）
+    mk('engine_pod', [9.2, -2.6, -8.8], [0.3, 0.5, 1.9], 2.6, 0.95, 0.4);
+    mk('engine_pod', [-9.6, -5.0, -9.2], [-0.2, 0.6, 0.72], 2.2, 0.95, 0.4);
+    mk('ship_hero', [3.8, -4.8, -9.6], [0.2, 0.25, 0.92], 2.0, 0.88, 0.42);
+    mk('engine_pod', [13.6, 6.0, -9.6], [0.5, -0.3, 2.4], 2.6, 0.92, 0.38);
+    // 蓝图竖丝：细长竖线，补足原片的密集线稿感
+    {
+      const rr = mulberry32(5050); const vp = [];
+      for (let i = 0; i < 72; i++) {
+        const x = (rr() - 0.5) * 46, z = -6 - rr() * 12, y0 = (rr() - 0.5) * 16;
+        const len = 2.5 + rr() * 9, tilt = (rr() - 0.5) * 0.16;
+        vp.push(x, y0, z, x + Math.sin(tilt) * len, y0 + len, z);
+        if (rr() > 0.6) vp.push(x - len * 0.45, y0 + len * 0.5, z, x + len * 0.45, y0 + len * 0.38, z);
+      }
+      const vl = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(vp, 3)), new THREE.LineBasicMaterial({ color: 0xcfeef0, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
+      vl.renderOrder = -1; root.add(vl); s.wires = vl;
+    }
 
     // 交叉光束
     const mkStreak = (w, h, col = 0xeaf8f6) => { const st = streakSprite(col, 0.2, w, h, false); root.add(st); beams.push(st); return st; };
-    mkStreak(24, 1.5); s.b0 = beams[0];
-    mkStreak(20, 1.0, 0xcfeef2);
-    // 大光斑
-    const g1 = namedGlow('teal', 0xd6f4f2, 0.2, 10); g1.position.set(-4.2, 1.2, -10); root.add(g1); glows.push(g1);
-    const g2 = namedGlow('warm', 0xfff0d0, 0.24, 6); g2.position.set(-1.6, 0.8, -9); root.add(g2); glows.push(g2);
-    const g3 = namedGlow('teal', 0xbfe8ea, 0.14, 16); g3.position.set(3.0, 2.5, -14); root.add(g3); glows.push(g3);
+    mkStreak(44, 2.2); s.b0 = beams[0];
+    mkStreak(36, 1.2, 0xfff3da);
+    // 大光斑（沿中央横带分布的亮团）
+    const g1 = namedGlow('teal', 0xe2f8f4, 0.22, 12); g1.position.set(-7.6, 1.0, -10); root.add(g1); glows.push(g1);
+    const g2 = namedGlow('warm', 0xfff2d4, 0.36, 8); g2.position.set(-4.4, 0.6, -9); root.add(g2); glows.push(g2);
+    const g3 = namedGlow('warm', 0xfff6dc, 0.34, 7); g3.position.set(6.6, 0.2, -9.2); root.add(g3); glows.push(g3);
+    const g4 = namedGlow('teal', 0xe8fbf8, 0.2, 9); g4.position.set(-12.2, -3.4, -10.5); root.add(g4); glows.push(g4);
+    const g5 = namedGlow('warm', 0xfff4da, 0.28, 7); g5.position.set(-10.6, -1.2, -9.6); root.add(g5); glows.push(g5);
+    const g6 = namedGlow('warm', 0xfff4da, 0.26, 6); g6.position.set(10.2, 1.6, -9.8); root.add(g6); glows.push(g6);
     s.beams = beams;
     // 3D 中的斜线（薄荷色细线）
     const ml = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-14, -8, 0), new THREE.Vector3(14, 8, 0)]);
@@ -885,14 +943,15 @@ export function shotBlue(app) {
     bgQuad.material.uniforms.uDark.value = smooth(seg(t, 52.4, 53.3));
     
     // 全息机械：缓慢旋转 + 下移
-    s.root.rotation.y = lerp(-0.35, 0.28, smooth(u));
-    s.root.rotation.z = lerp(0.10, -0.16, smooth(u));
-    s.root.position.set(lerp(1.2, -0.6, u), lerp(2.2, 0.2, smooth(u)), 0);
-    s.root.scale.setScalar(lerp(0.9, 1.28, smooth(u)));
+    s.root.rotation.y = lerp(-0.22, 0.2, smooth(u));
+    s.root.rotation.z = lerp(0.06, -0.10, smooth(u));
+    s.root.position.set(lerp(0.9, -0.9, u), lerp(1.4, 0.1, smooth(u)), 0);
+    s.root.scale.setScalar(lerp(0.94, 1.12, smooth(u)));
     // 光束缓慢转动
     s.beams[0].material.rotation = 0.5 + lt * 0.12;
     s.beams[1].material.rotation = -0.6 - lt * 0.1;
     s.beams[0].material.opacity = 0.16 + 0.06 * Math.sin(t * 3.1);
+    s.beams[1].material.opacity = 0.13 + 0.05 * Math.sin(t * 2.3);
     // 薄荷斜线旋转扫过
     mintLine.rotation.z = lerp(-0.55, 0.3, smooth(u)) - 0.1 * Math.sin(lt * 1.3);
     // 粉红激光：53.0 之后出现

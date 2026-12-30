@@ -540,15 +540,16 @@ export function shotArchive(app) {
     ];
     const items = [];
     for (const it of defs) {
-      const wrap = D(root, { position: 'absolute', left: it.x + 'px', top: it.y + 'px', width: '104px', transformOrigin: '50% 50%' });
+      const wrap = D(root, { position: 'absolute', left: it.x + 'px', top: it.y + 'px', width: it.s + 'px', transformOrigin: '50% 50%' });
       const tile = D(wrap, { position: 'absolute', left: '0', top: '0', width: it.s + 'px', height: it.s + 'px', borderRadius: '11px', background: 'linear-gradient(160deg, #4764e2 0%, #2c3fa8 52%, #1d2a78 100%)', boxShadow: '0 4px 0 rgba(16,20,70,.55), 0 8px 14px rgba(30,20,60,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center' });
       const ic = IMG(tile, it.icon, Math.round(it.s * 0.7), { objectFit: 'contain', filter: 'drop-shadow(0 2px 2px rgba(8,12,50,.6))' });
       if (it.noLabel) { items.push({ wrap, tile, ic, it, label: null, sel: null }); continue; }
       const label = T(TXT[it.key], 0, 0, { cls: 'ui slot', size: 17, weight: 600, ls: '0.02em', color: it.sel ? '#fff8ee' : '#18203c', shadow: it.sel ? 'none' : '0 0 6px rgba(255,255,255,.9), 0 0 2px rgba(255,255,255,.9)' });
-      label.dataset.slot = it.key; root.appendChild(label);
+      Object.assign(label.style, { left: '50%', top: (it.s + 10) + 'px', whiteSpace: 'nowrap', transform: 'translateX(-50%)' });
+      label.dataset.slot = it.key; wrap.appendChild(label);
       let selBox = null;
       if (it.sel) {
-        selBox = D(root, { position: 'absolute', left: it.x + 'px', top: it.y + 'px', width: (it.s + 22) + 'px', height: (it.s + 46) + 'px', border: '1.5px dotted rgba(255,250,235,.85)', borderRadius: '3px', background: 'rgba(60,60,140,.2)' });
+        selBox = D(wrap, { position: 'absolute', left: '-12px', top: '-10px', width: (it.s + 24) + 'px', height: (it.s + 48) + 'px', border: '1.5px dotted rgba(255,250,235,.85)', borderRadius: '3px', background: 'rgba(60,60,140,.2)' });
         Object.assign(label.style, { background: '#a5202c', padding: '3px 9px', borderRadius: '2px' });
       }
       items.push({ wrap, tile, ic, it, label, selBox });
@@ -575,8 +576,8 @@ export function shotArchive(app) {
         o.tile.style.transformOrigin = '50% 50%'; o.tile.style.transform = `scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
         if (o.label) {
           o.label.style.display = k > 0.02 ? 'block' : 'none';
-          if (o.it.sel) { o.label.style.transform = `translate(${(o.it.x + 14).toFixed(1)}px, ${(o.it.y + o.it.s + 14).toFixed(1)}px) scale(${sx.toFixed(3)})`; o.selBox.style.opacity = k.toFixed(3); }
-          else { const wEst = o.label.textContent.length * 9.4; o.label.style.transform = `translate(${(o.it.x + o.it.s / 2 - wEst / 2).toFixed(1)}px, ${(o.it.y + o.it.s + 12).toFixed(1)}px)`; }
+          o.label.style.opacity = k.toFixed(3);
+          if (o.it.sel && o.selBox) o.selBox.style.opacity = k.toFixed(3);
         }
       });
       const mv = easeOutCubic(seg(lt, 0.0, 0.85));

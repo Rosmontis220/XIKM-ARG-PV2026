@@ -279,12 +279,116 @@ function drawPatch(w, h, seed) {
   return cv;
 }
 
+// 俯视飞船（蓝图线稿质感）：船头朝 +x，自绘到小画布后作为 DOM 贴片参与放射阵列
+function drawShip(x, w, h, seed, variant = 0) {
+  const rnd = mulberry32(seed * 97 + 13);
+  x.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2, hw = w * 0.455, hh = h * 0.37;
+  // 船体轮廓
+  const hull = new Path2D();
+  hull.moveTo(cx + hw, cy);
+  hull.lineTo(cx + hw * 0.66, cy + hh * 0.70);
+  hull.lineTo(cx + hw * 0.28, cy + hh);
+  hull.lineTo(cx - hw * 0.70, cy + hh);
+  hull.lineTo(cx - hw * 0.93, cy + hh * 0.62);
+  hull.lineTo(cx - hw * 0.93, cy - hh * 0.62);
+  hull.lineTo(cx - hw * 0.70, cy - hh);
+  hull.lineTo(cx + hw * 0.28, cy - hh);
+  hull.lineTo(cx + hw * 0.66, cy - hh * 0.70);
+  hull.closePath();
+  x.save(); x.clip(hull);
+  // 底色 + 甲板亮块
+  x.fillStyle = 'rgba(22,38,40,0.94)'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 54; i++) {
+    const bw = w * (0.03 + rnd() * 0.11), bh = h * (0.06 + rnd() * 0.34);
+    const bx = cx - hw + rnd() * w * 0.9, by = cy - hh + rnd() * h * 0.72;
+    const lum = rnd();
+    x.fillStyle = lum > 0.6 ? `rgba(232,236,214,${(0.5 + rnd() * 0.45).toFixed(2)})` : lum > 0.3 ? `rgba(146,172,166,${(0.35 + rnd() * 0.4).toFixed(2)})` : `rgba(58,90,94,${(0.4 + rnd() * 0.35).toFixed(2)})`;
+    x.fillRect(bx, by, bw, bh);
+  }
+  // 甲板分段梁
+  x.strokeStyle = 'rgba(236,240,220,0.5)'; x.lineWidth = Math.max(1, h * 0.016);
+  for (let i = 0; i < 13; i++) { const px = cx - hw + (i + 0.5) / 13 * w * 0.9; x.beginPath(); x.moveTo(px, cy - hh); x.lineTo(px + (rnd() - 0.5) * 5, cy + hh); x.stroke(); }
+  // 甲板中线
+  x.strokeStyle = 'rgba(244,246,228,0.5)'; x.lineWidth = Math.max(1, h * 0.02);
+  x.beginPath(); x.moveTo(cx - hw * 0.9, cy); x.lineTo(cx + hw * 0.86, cy); x.stroke();
+  x.restore();
+  // 上层建筑（舰桥 / 塔台 / 小窗）
+  const nb = 3 + Math.floor(rnd() * 3) + (variant ? 1 : 0);
+  for (let i = 0; i < nb; i++) {
+    const t = 0.1 + rnd() * 0.62, bx = cx - hw + t * w * 0.8, bw = w * (0.07 + rnd() * 0.12), bh = h * (0.2 + rnd() * 0.36);
+    x.fillStyle = `rgba(238,240,220,${(0.72 + rnd() * 0.26).toFixed(2)})`;
+    x.fillRect(bx, cy - bh / 2, bw, bh);
+    x.strokeStyle = 'rgba(18,32,34,0.85)'; x.lineWidth = 1.1; x.strokeRect(bx, cy - bh / 2, bw, bh);
+    x.fillStyle = 'rgba(22,38,40,0.72)';
+    const nw = Math.max(2, Math.round(bw / (w * 0.028)));
+    for (let k = 0; k < nw; k++) x.fillRect(bx + 2 + k * (bw - 4) / nw, cy - bh / 2 + 2, Math.max(1, (bw - 4) / nw - 1.6), Math.max(1, bh * 0.16));
+  }
+  // 船尾喷口
+  x.fillStyle = 'rgba(232,236,214,0.82)';
+  for (let i = -1; i <= 1; i++) x.fillRect(cx - hw * 0.985, cy + i * hh * 0.42 - hh * 0.1, w * 0.036, hh * 0.2);
+  // 船头探针
+  x.strokeStyle = 'rgba(246,246,230,0.86)'; x.lineWidth = 1.5;
+  x.beginPath(); x.moveTo(cx + hw * 0.8, cy); x.lineTo(cx + hw * 1.12, cy); x.stroke();
+  x.beginPath(); x.moveTo(cx + hw * 0.92, cy); x.lineTo(cx + hw * 1.04, cy - hh * 0.34); x.stroke();
+  // 外轮廓
+  x.strokeStyle = 'rgba(246,246,228,0.94)'; x.lineWidth = Math.max(1.4, h * 0.028); x.stroke(hull);
+  // 细碎噪点（模型颗粒感）
+  for (let i = 0; i < 70; i++) {
+    const px = cx + (rnd() - 0.5) * hw * 1.9, py = cy + (rnd() - 0.5) * hh * 2;
+    if (!x.isPointInPath(hull, px, py)) continue;
+    x.fillStyle = rnd() > 0.5 ? `rgba(246,246,230,${(rnd() * 0.5).toFixed(2)})` : `rgba(8,18,20,${(rnd() * 0.5).toFixed(2)})`;
+    x.fillRect(px, py, 1 + rnd() * 2.2, 1 + rnd() * 1.6);
+  }
+}
+
 export function shotUiv(app) {
-  const s = makeDOM(app, 'uiv', 63.20, 68.36);
-  let fxSvg, wordEls = {}, stripCv, beamEl, scanEl, scanEl2, fieldEl, patches = [], stripTick = -1, glowEl;
+  const s = makeGL(app, 'uiv', 63.20, 68.36, 40);
+  const K40 = 2 * Math.tan(20 * Math.PI / 180) * 40 / 1080;      // z=0 平面 1px 对应的世界长度
+  const RAWW = { ship_carrier: 19.3, ship_hero: 11.15 };
+  let bgQuad, shipGrp, ships = [], fxSvg, wordEls = {}, wordBlocks = {}, stripCv, beamEl, scanEl, scanEl2, stripTick = -1, glowEl;
   s.build = () => {
-    const r = s.domRoot;
-    r.style.background = '#020405';
+    const r = s.domRoot, sc = s.scene;
+    // WebGL 底：近黑渐变（DOM 层透明叠加其上）
+    bgQuad = gradQuad([0.006, 0.010, 0.012], [0.012, 0.020, 0.022], [0.006, 0.010, 0.012], { vig: 0.45 });
+    sc.add(bgQuad);
+
+    // 放射飞船阵列：复用 11s「X 光舰队」的 ship_carrier / ship_hero 模型（俯视放射 + 风车式摆向）
+    s.camera.position.set(0, 0, 40); s.camera.lookAt(0, 0, 0);
+    shipGrp = new THREE.Group(); shipGrp.position.set(0, -12 * K40, 0); sc.add(shipGrp);
+    const ghost = new THREE.MeshBasicMaterial({ color: 0x9fc9d2, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    // [角度deg(屏幕坐标, 下为正), 半径px, 船长px, 模型, 相对径向偏转deg, z, 翻转]
+    const shipDefs = [
+      [82, 168, 172, 'ship_hero', 12, 0.6, 0],
+      [100, 150, 150, 'ship_carrier', -12, 0.4, 0],
+      [158, 208, 226, 'ship_carrier', 24, 0.0, 0],
+      [188, 212, 236, 'ship_carrier', -16, 0.0, 0],
+      [-168, 160, 150, 'ship_hero', 18, 0.7, 0],
+      [-10, 226, 232, 'ship_carrier', -14, 0.2, 0],
+      [16, 184, 164, 'ship_hero', 12, 0.8, 0],
+      [-36, 220, 208, 'ship_hero', -22, 0.4, 0],
+      [50, 200, 164, 'ship_carrier', 16, 0.6, 0],
+      [128, 112, 92, 'ship_hero', 6, 0.9, 0],
+      [-64, 110, 90, 'ship_hero', -8, 0.9, 0],
+      [64, 86, 68, 'ship_hero', -4, 1.0, 0],
+      [-86, 68, 60, 'ship_hero', 6, 1.0, 0],
+    ];
+    for (const [deg, dist, len, model, tilt, z, flip] of shipDefs) {
+      const a = deg * Math.PI / 180;
+      const m = ghost.clone(); m.opacity = 0.10 + 0.05 * (len / 236);
+      const g = instance(app, model, m);
+      addEdges(g, 0xd2ecee, 0.34, 26);
+      (g.userData.edges || []).forEach((e) => { e.material.opacity = 0.30; });
+      const holder = new THREE.Group();
+      holder.add(g);
+      const kz = K40 * (40 - z) / 40;
+      holder.position.set(Math.cos(a) * dist * kz, -Math.sin(a) * dist * kz, z);
+      holder.rotation.z = -(a + tilt * Math.PI / 180) + (flip ? Math.PI : 0);
+      holder.scale.setScalar(len * kz / RAWW[model] * 0.58);
+      shipGrp.add(holder);
+      ships.push({ holder, g, baseRot: holder.rotation.z, ph: deg * 0.05, mat: m, baseOp: m.opacity });
+    }
+
     // 放射图解层
     fxSvg = mkSvg('0 0 1920 1080', 'position:absolute;left:0;top:0;width:1920px;height:1080px');
     let g = '';
@@ -309,23 +413,22 @@ export function shotUiv(app) {
 
     // 中心光团
     glowEl = document.createElement('div');
-    Object.assign(glowEl.style, { position: 'absolute', left: '876px', top: '468px', width: '168px', height: '168px', background: 'radial-gradient(circle, rgba(236,244,232,.92) 0%, rgba(180,204,196,.42) 20%, rgba(110,148,148,.14) 44%, rgba(60,90,92,0) 70%)' });
+    Object.assign(glowEl.style, { position: 'absolute', left: '824px', top: '416px', width: '272px', height: '272px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(250,250,236,.96) 0%, rgba(244,246,224,.86) 6%, rgba(204,220,204,.44) 16%, rgba(128,160,160,.17) 36%, rgba(60,90,92,0) 66%)' });
     r.appendChild(glowEl);
 
-    // 放射舰体纹理贴片
-    fieldEl = document.createElement('div'); Object.assign(fieldEl.style, { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px' });
-    r.appendChild(fieldEl);
-    const defs = [
-      [0, 0.82, 196, 58, 10], [180, 0.82, 196, 58, -10], [38, 0.66, 156, 48, 20], [218, 0.66, 156, 48, -20],
-      [108, 0.86, 180, 52, -6], [288, 0.86, 180, 52, 6], [68, 0.54, 128, 40, 30], [248, 0.54, 128, 40, -30],
-      [145, 0.74, 150, 46, -12],
-    ];
-    defs.forEach(([deg, rr_, w, h, rot], i) => {
-      const a = deg / 360 * TAU; const dist = rr_ * 300;
-      const cv = drawPatch(w, h, 100 + i * 7);
-      Object.assign(cv.style, { position: 'absolute', left: (960 + Math.cos(a) * dist - w / 2).toFixed(1) + 'px', top: (552 + Math.sin(a) * dist - h / 2).toFixed(1) + 'px', width: w + 'px', height: h + 'px', transform: `rotate(${rot}deg)`, opacity: '0' });
-      fieldEl.appendChild(cv); patches.push({ cv, dist, a, deg, w, h, rot, i });
-    });
+    // 中央空间站（小环 + 亮核 + 停靠臂）
+    {
+      const cv = document.createElement('canvas'); cv.width = 320; cv.height = 320;
+      const x = cv.getContext('2d'); x.scale(2, 2); x.translate(80, 80);
+      x.strokeStyle = 'rgba(238,242,222,0.9)'; x.lineWidth = 1.6;
+      x.beginPath(); x.arc(0, 0, 30, 0, Math.PI * 2); x.stroke();
+      x.setLineDash([3, 4]); x.beginPath(); x.arc(0, 0, 41, 0, Math.PI * 2); x.stroke(); x.setLineDash([]);
+      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + 0.3; x.beginPath(); x.moveTo(Math.cos(a) * 12, Math.sin(a) * 12); x.lineTo(Math.cos(a) * 33, Math.sin(a) * 33); x.stroke(); x.fillStyle = 'rgba(244,246,228,0.92)'; x.fillRect(Math.cos(a) * 34 - 3, Math.sin(a) * 34 - 2.4, 6, 4.8); }
+      x.fillStyle = 'rgba(250,250,236,0.96)'; x.beginPath(); x.arc(0, 0, 8.5, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = 'rgba(250,250,236,0.9)'; x.lineWidth = 2.4; x.beginPath(); x.moveTo(-24, 0); x.lineTo(24, 0); x.stroke();
+      Object.assign(cv.style, { position: 'absolute', left: (960 - 80) + 'px', top: (552 - 80) + 'px', width: '160px', height: '160px', opacity: '0', zIndex: '2' });
+      r.appendChild(cv); s.stationCv = cv;
+    }
 
     // 故障胶片条
     stripCv = document.createElement('canvas'); stripCv.width = 960; stripCv.height = 16;
@@ -356,9 +459,15 @@ export function shotUiv(app) {
     mk('uivT2', TXT.uivT2, 0, 296, { slot: 'uivT2', center: true, weight: 700 });
     mk('uivT3', TXT.uivT3, 1212, 386, { slot: 'uivT3', weight: 700 });
     mk('uivT4', TXT.uivT4, 1448, 452, { slot: 'uivT4', weight: 700 });
-    mk('uivCenter', TXT.uivCenter, 660, 742, { slot: 'uivCenter', weight: 700 });
+    mk('uivCenter', TXT.uivCenter, 534, 684, { slot: 'uivCenter', weight: 700 });
     const tag = T(`${TXT.uivTag}   ·   ${TXT.uivTag2}`, 46, 92, { cls: 'mono', size: 14, color: 'rgba(196,218,216,.6)', ls: '0.2em', opacity: 0 });
     r.appendChild(tag); wordEls.tag = tag;
+    // 每个词先以实心白块出现，再横向收拢“翻开”成文字
+    for (const k of ['uivL1', 'uivL2', 'uivCenter', 'uivT1', 'uivT2', 'uivT3', 'uivT4']) {
+      const blk = document.createElement('div');
+      Object.assign(blk.style, { position: 'absolute', background: '#f2efdb', opacity: '0', zIndex: '4', pointerEvents: 'none', willChange: 'transform, opacity' });
+      r.appendChild(blk); wordBlocks[k] = blk;
+    }
   };
   const we = (t, t0, t1) => smooth(seg(t, t0, t0 + 0.22)) * (1 - smooth(seg(t, t1 - 0.25, t1)));
   s.update = (t, app) => {
@@ -370,15 +479,17 @@ export function shotUiv(app) {
     fxSvg.style.transformOrigin = '960px 552px';
     glowEl.style.opacity = (0.6 + 0.18 * Math.sin(t * 5.1) + 0.25 * smooth(seg(t, 67.0, 68.3))).toFixed(3);
     glowEl.style.transform = `scale(${(1 + 0.08 * Math.sin(t * 3.3)).toFixed(3)})`;
-    // 贴片出现与轻微旋转漂移
-    for (const p of patches) {
-      const k = smooth(seg(t, 63.1 + (p.i % 6) * 0.08, 63.4 + (p.i % 6) * 0.08));
-      const a = p.a + lt * 0.012 * (p.i % 2 ? 1 : -1);
-      const dist = p.dist * (1 - 0.06 * smooth(seg(t, 67.2, 68.36)));
-      p.cv.style.opacity = (0.8 * k).toFixed(2);
-      p.cv.style.left = (960 + Math.cos(a) * dist - p.w / 2).toFixed(1) + 'px';
-      p.cv.style.top = (552 + Math.sin(a) * dist - p.h / 2).toFixed(1) + 'px';
+    // 飞船阵列（WebGL 模型）：整体缓慢绕心旋转漂移，每艘轻微摆动，末段向中心收拢
+    bgQuad.userData.u.uTime.value = t;
+    const shrink = 1 - 0.10 * smooth(seg(t, 67.2, 68.36));
+    shipGrp.rotation.z = lt * 0.028;
+    shipGrp.scale.setScalar(shrink);
+    const shipOn = smooth(seg(t, 63.02, 63.55));
+    for (const sh of ships) {
+      sh.holder.rotation.z = sh.baseRot + Math.sin(t * 0.8 + sh.ph) * 0.05;
+      sh.mat.opacity = sh.baseOp * shipOn;
     }
+    if (s.stationCv) s.stationCv.style.opacity = (smooth(seg(t, 63.0, 63.4)) * (0.92 + 0.08 * Math.sin(t * 6.2))).toFixed(3);
     // 故障胶片条
     const sk = seg(t, 64.5, 64.9) * (1 - smooth(seg(t, 68.2, 68.36)));
     if (sk > 0) {
@@ -409,14 +520,31 @@ export function shotUiv(app) {
     const sx = 1044 + Math.sin(lt * 1.5) * 46 * smooth(seg(t, 65.6, 67.5));
     scanEl.style.opacity = (scK * 0.92).toFixed(3); scanEl.style.left = sx.toFixed(1) + 'px';
     scanEl2.style.opacity = (scK * 0.8).toFixed(3); scanEl2.style.left = sx.toFixed(1) + 'px';
-    // 文字时间线
-    const setW = (k, a, b, dy = 0) => { const o = we(t, a, b); const e = wordEls[k]; e.style.opacity = o.toFixed(3); if (dy) e.style.transform = `translateY(${((1 - smooth(seg(t, a, a + 0.3))) * dy).toFixed(1)}px)`; };
-    setW('uivL1', 63.55, 68.3); setW('uivL2', 63.85, 68.3);
-    setW('uivCenter', 65.90, 68.3);
-    setW('uivT1', 65.55, 68.3, 10);
-    setW('uivT2', 66.20, 68.3, 10);
-    setW('uivT3', 66.80, 68.3, 8);
-    setW('uivT4', 67.40, 68.3, 8);
+    // 文字时间线：先出实心白块，白块横向收拢“翻开”成文字（XIKM 早于 BEFORE）
+    // 白块几何：按文字实际排版盒测量（字体加载前后多测几帧）
+    const measureBlocks = () => {
+      const r0 = s.domRoot.getBoundingClientRect(); const sc = (r0.width / 1920) || 1;
+      for (const k in wordBlocks) {
+        const e = wordEls[k], blk = wordBlocks[k];
+        const rng = document.createRange(); rng.selectNodeContents(e);
+        const b = rng.getBoundingClientRect();
+        const x = (b.left - r0.left) / sc, y = (b.top - r0.top) / sc, tw = b.width / sc, th = b.height / sc;
+        Object.assign(blk.style, { left: (x - 2).toFixed(1) + 'px', top: (y + th * 0.16).toFixed(1) + 'px', width: (tw + 4).toFixed(1) + 'px', height: (th * 0.72).toFixed(1) + 'px', transformOrigin: '0 50%' });
+      }
+    };
+    if (!s._blk) { s._blk = true; measureBlocks(); }
+    if (lt < 0.7) measureBlocks();
+    const T0W = { uivL1: 63.55, uivL2: 63.85, uivCenter: 64.90, uivT1: 65.55, uivT2: 66.20, uivT3: 66.80, uivT4: 67.40 };
+    for (const k in T0W) {
+      const a = T0W[k]; const e = wordEls[k]; const blk = wordBlocks[k];
+      const ta = a + 0.27;                                   // 白块停留约 0.2s 后翻成文字
+      const o = we(t, ta, 68.3); e.style.opacity = o.toFixed(3);
+      e.style.transform = `translateY(${((1 - smooth(seg(t, ta, ta + 0.3))) * (k === 'uivL1' || k === 'uivL2' ? 0 : 10)).toFixed(1)}px)`;
+      const appear = smooth(seg(t, a, a + 0.08));
+      const wv = seg(t, a + 0.19, a + 0.33);
+      blk.style.opacity = (appear * (1 - smooth(seg(t, a + 0.30, a + 0.36)))).toFixed(3);
+      blk.style.transform = `scaleX(${lerp(1, 0.03, easeInCubic(wv)).toFixed(4)})`;
+    }
     wordEls.tag.style.opacity = (0.7 * smooth(seg(t, 63.4, 63.9))).toFixed(2);
     // 调色：结尾渐亮进入闪光
     const pre = smooth(seg(t, 68.15, 68.36));

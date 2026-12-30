@@ -7,7 +7,7 @@ import { T, splitChars } from '../core/dom.js';
 import { makeGL, gradQuad } from './_h.js';
 import { screenQuad, namedGlow, streakSprite, dustField, lineSegs, raySprite } from '../core/fx.js';
 import { instance, addEdges, forEachMat } from '../core/models.js';
-import { glowTex, streakTex, gridTex } from '../core/tex.js';
+import { cv, tex, glowTex, streakTex, gridTex } from '../core/tex.js';
 
 const TAU = Math.PI * 2;
 
@@ -287,79 +287,285 @@ export function shotMono(app) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 08 burst [23.04, 25.80) — 隧道白光星爆
+// 08 burst [23.04, 25.80) — 火箭头视角：沿发射井向上冲顶至井口光核
+//    视觉沿用原片：黑底 / 中心白热光核 + 横向拉丝 / 螺旋白板链 / 放射细光线 /
+//    故障横带 / 线框 HUD；竖井肋环与壁板迎面下掠，营造「镜头装在火箭头上」的上升感
 // ════════════════════════════════════════════════════════════════════════════
+const BURST_SPAN = 57.6, BURST_DZ = 1.6, BURST_NP = 36, BURST_ARMS = 6, BURST_R = 3.3, BURST_NR = 30;
+const BURST_CZ = -66;
+
+// 横向故障带纹理（随机短块组成的数字噪声行）
+function burstGlitchTex() {
+  const { c, x } = cv(1024, 256);
+  x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 256);
+  const rnd = mulberry32(4711);
+  for (let row = 0; row < 64; row++) {
+    const y = row * 4, dens = 0.3 + rnd() * 0.55;
+    let p = 0;
+    while (p < 1024) {
+      const w = 2 + Math.floor(rnd() * 10), gap = 1 + Math.floor(rnd() * 5);
+      const v = Math.floor(110 + rnd() * 145 * (0.6 + dens * 0.4));
+      if (rnd() < 0.88) { x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(p, y, w, 2 + Math.floor(rnd() * 2)); }
+      p += w + gap;
+    }
+  }
+  return tex(c, { srgb: false, wrap: true, aniso: 1 });
+}
+
+// 单根放射光线（沿 +X 从光核向外渐隐，横向软边）
+function burstRayTex() {
+  const { c, x } = cv(256, 32);
+  for (let i = 0; i < 256; i++) {
+    const u = i / 255;
+    const a = Math.min(1, u * 26) * Math.pow(1 - u, 1.9);
+    const col = (al) => `rgba(255,255,255,${al.toFixed(3)})`;
+    const g = x.createLinearGradient(0, 0, 0, 32);
+    g.addColorStop(0, col(0)); g.addColorStop(0.4, col(a * 0.5)); g.addColorStop(0.5, col(a)); g.addColorStop(0.6, col(a * 0.5)); g.addColorStop(1, col(0));
+    x.fillStyle = g; x.fillRect(i, 0, 1, 32);
+  }
+  return tex(c, { srgb: false });
+}
+
+const BURST_GLITCH_FRAG = /* glsl */`
+  uniform sampler2D tG; uniform float uTime, uAmt, uSeed; varying vec2 vUv;
+  float band(float y, float c, float w){ return smoothstep(w, 0.0, abs(y - c)); }
+  void main(){
+    float t = uTime * 1.7 + uSeed * 0.37;
+    float m = 0.0;
+    m += band(vUv.y, 0.74 + 0.05 * sin(t * 1.9), 0.036) * 0.95;
+    m += band(vUv.y, 0.63 + 0.04 * sin(t * 1.3 + 1.0), 0.022) * 0.58;
+    m += band(vUv.y, 0.29 + 0.05 * sin(t * 1.1 + 2.2), 0.028) * 0.72;
+    m += band(vUv.y, 0.17 + 0.03 * sin(t * 2.3 + 0.4), 0.016) * 0.52;
+    float sw = fract(t * 0.43) * 1.3 - 0.15;
+    m += band(vUv.y, sw, 0.006) * 0.9;
+    float row = floor(vUv.y * 260.0);
+    float shift = fract(sin(row * 12.9898 + t * 5.0) * 43758.5453) * 0.25;
+    float lum = texture2D(tG, vec2(vUv.x * 1.4 + shift + t * 0.05, vUv.y * 2.2 + t * 0.04)).r;
+    gl_FragColor = vec4(vec3(0.66, 0.76, 0.80) * lum * m * uAmt, 1.0);
+  }`;
+
+// 线框 HUD：同心环 / 八角框 / 虚线基准线 / 环绕刻度
+function burstHudSvg() {
+  let ticks = '';
+  for (let i = 0; i < 60; i++) {
+    const a = i / 60 * TAU, r1 = 134, r2 = i % 5 === 0 ? 152 : 142;
+    ticks += `<path d="M ${(960 + Math.cos(a) * r1).toFixed(1)} ${(520 + Math.sin(a) * r1).toFixed(1)} L ${(960 + Math.cos(a) * r2).toFixed(1)} ${(520 + Math.sin(a) * r2).toFixed(1)}"/>`;
+  }
+  return `<svg viewBox="0 0 1920 1080" style="position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:visible">
+    <g fill="none" stroke="rgba(198,226,230,.40)" stroke-width="1.6">
+      <circle cx="960" cy="520" r="655" stroke-dasharray="150 36 10 30"/>
+      <circle cx="960" cy="520" r="835" stroke-dasharray="70 80 250 320 8 60"/>
+      <circle cx="960" cy="520" r="505" stroke-dasharray="4 18 74 26 4 42"/>
+      <path d="M 600 188 H 1320 L 1468 336 V 704 L 1320 852 H 600 L 452 704 V 336 Z" opacity=".32"/>
+      <path d="M 330 322 H 650 M 1270 322 H 1590 M 330 742 H 690 M 1230 742 H 1590" stroke-dasharray="3 10" opacity=".65"/>
+      <path d="M 960 70 V 250 M 960 790 V 1010" stroke-dasharray="3 11" opacity=".45"/>
+      <path d="M 520 520 H 700 M 1220 520 H 1400" stroke-dasharray="2 12" opacity=".5"/>
+    </g>
+    <g fill="none" stroke="rgba(214,238,240,.72)" stroke-width="1.6">
+      ${ticks}
+      <path d="M 330 180 h 24 M 342 168 v 24 M 1576 804 h 24 M 1588 792 v 24 M 1436 150 h 20 M 1446 140 v 20 M 420 880 h 20 M 430 870 v 20"/>
+      <path d="M 706 292 l 11 11 m 0 -11 l -11 11 M 1204 292 l 11 11 m 0 -11 l -11 11 M 706 748 l 11 11 m 0 -11 l -11 11 M 1204 748 l 11 11 m 0 -11 l -11 11" opacity=".65"/>
+    </g>
+  </svg>`;
+}
+
 export function shotBurst(app) {
-  const s = makeGL(app, 'burst', 23.04, 25.80, 46);
-  let bgQuad, star, starParts = [], tunnel, panels = [], noiseQuad;
-  const N = 90;
+  const s = makeGL(app, 'burst', 23.04, 25.80, 44, 0.1, 800);
+  const CZ = BURST_CZ;
+  const dummy = new THREE.Object3D(), tc = new THREE.Color();
+  let bgQuad, ringMesh, panelMesh, rayMesh, coreGlow, coreHalo, coreWide, streakA, streakB, raysA, raysB, raysC, cyanBeam, ringCore;
+  const bigRings = [], panelData = [], rayData = [];
+  const RAYN = 92;
+  let glitchQ, hud;
+
   s.build = () => {
     const sc = s.scene;
-    bgQuad = gradQuad([0.01, 0.012, 0.014], [0.02, 0.024, 0.028], [0.012, 0.014, 0.016], { vig: 0.5 });
+    bgQuad = gradQuad([0.004, 0.006, 0.007], [0.008, 0.010, 0.011], [0.003, 0.004, 0.005], { vig: 0.42 });
     sc.add(bgQuad);
-    star = new THREE.Group(); star.position.set(0, 0, -30); sc.add(star); s.star = star;
-    const parts = [
-      namedGlow('white', 0xffffff, 0.55, 7),
-      raySprite(5, 0xfff6e2, 0.95, 34),
-      raySprite(12, 0xd8f2f4, 0.75, 56),
-      raySprite(21, 0xffffff, 0.6, 84),
-      streakSprite(0xcdf4f6, 0.55, 70, 1.2),
-      streakSprite(0xfff3d8, 0.35, 44, 0.6),
-      streakSprite(0xffffff, 0.3, 20, 18),   // 竖向光柱近似（细长拉高）
-    ];
-    parts.forEach((p, i) => { p.material.depthTest = false; p.userData.base = i === 0 ? 2 : [0, 20, 32, 48, 40, 24, 12][i]; star.add(p); });
-    starParts = parts;
-    starParts[6].scale.set(0.8, 14, 1);
 
-    // 透视隧道：成环排布的亮板
-    tunnel = new THREE.Group(); sc.add(tunnel); s.tunnel = tunnel;
-    const rnd = mulberry32(333);
-    const matW = new THREE.MeshBasicMaterial({ color: 0xcfd6d2 });
-    const matD = new THREE.MeshBasicMaterial({ color: 0x0a0e10 });
-    const geo = new THREE.PlaneGeometry(1, 1);
-    for (let i = 0; i < N; i++) {
-      const ring = Math.floor(i / 9);
-      const k = i % 9;
-      const a = k / 9 * TAU + ring * 0.55 + rnd() * 0.3;
-      const r = 4.2 + ring * 1.5 + rnd() * 1.6;
-      const m = new THREE.Mesh(geo, rnd() > 0.3 ? matW : matD);
-      const w = 0.9 + rnd() * 1.8, h = 0.22 + rnd() * (rnd() > 0.8 ? 1.6 : 0.5);
-      m.scale.set(w, h, 1);
-      m.rotation.z = (rnd() - 0.5) * 0.35;
-      const z0 = -150 + rnd() * 140;
-      tunnel.add(m);
-      panels.push({ m, a, r, z0, w, h, roll: rnd() * 0.6 + 0.2 });
+    // ── 竖井肋环（InstancedMesh：细白环，沿轴迎面下掠）────────────────────
+    ringMesh = new THREE.InstancedMesh(
+      new THREE.TorusGeometry(3.55, 0.03, 6, 72),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }),
+      BURST_NR);
+    ringMesh.frustumCulled = false; sc.add(ringMesh);
+
+    // ── 螺旋壁板（InstancedMesh：6 臂 × 36 块，绕轴一整圈的铆接板链）────────
+    panelMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }),
+      BURST_ARMS * BURST_NP);
+    panelMesh.frustumCulled = false; sc.add(panelMesh);
+    const rnd = mulberry32(8304);
+    for (let arm = 0; arm < BURST_ARMS; arm++) for (let k = 0; k < BURST_NP; k++) {
+      panelData.push({
+        ang: arm / BURST_ARMS * TAU + k * (TAU / BURST_NP),
+        phase: k * BURST_DZ,
+        w: 0.26 + rnd() * 0.22, len: 0.6 + rnd() * 0.55,
+        b: 0.42 + rnd() * 0.85, cyan: rnd() < 0.14, skip: rnd() < 0.3,
+      });
     }
+    for (let i = 0; i < panelMesh.count; i++) panelMesh.setColorAt(i, tc.setRGB(0, 0, 0));
+    for (let i = 0; i < ringMesh.count; i++) ringMesh.setColorAt(i, tc.setRGB(0, 0, 0));
+
+    // ── 放射细长光线（InstancedMesh：从光核向四周拉出，缓慢自转）──────────────
+    {
+      const rg = new THREE.PlaneGeometry(1, 1); rg.translate(0.5, 0, 0);
+      rayMesh = new THREE.InstancedMesh(rg, new THREE.MeshBasicMaterial({ map: burstRayTex(), color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }), RAYN);
+      rayMesh.frustumCulled = false; rayMesh.renderOrder = 900; sc.add(rayMesh);
+      const rr = mulberry32(6113);
+      for (let i = 0; i < RAYN; i++) {
+        rayData.push({
+          ang: rr() * TAU, len: 18 + Math.pow(rr(), 1.15) * 58, th: 0.036 + rr() * 0.075,
+          b: 0.24 + rr() * 0.55, cyan: rr() < 0.3, spd: (rr() - 0.5) * 0.14, ph: rr() * 6.28,
+        });
+        rayMesh.setColorAt(i, tc.setRGB(0, 0, 0));
+      }
+    }
+
+    // ── 顶端光核（z = CZ）：白热核 + 青晕 + 横向拉丝 + 细环 ─────────────────
+    coreWide = namedGlow('teal', 0x6fc4dc, 0.22, 32, false); coreWide.position.set(0, 0, CZ - 2); sc.add(coreWide);
+    coreHalo = namedGlow('teal', 0xa9e8f6, 0.34, 9.5, false); coreHalo.position.set(0, 0, CZ - 1); sc.add(coreHalo);
+    coreGlow = namedGlow('white', 0xffffff, 1, 7, false); coreGlow.position.set(0, 0, CZ); sc.add(coreGlow);
+    streakB = streakSprite(0xbfeaf8, 0.42, 86, 6.5, false); streakB.position.set(0, 0, CZ + 1); sc.add(streakB);
+    streakA = streakSprite(0xe6f8ff, 0.92, 82, 2.0, false); streakA.position.set(0, 0, CZ + 1.2); sc.add(streakA);
+    ringCore = new THREE.Mesh(new THREE.TorusGeometry(3.72, 0.05, 6, 72), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ringCore.position.set(0, 0, CZ + 2.5); sc.add(ringCore);
+    raysA = raySprite(5, 0xffffff, 0.9, 46, false); raysA.position.set(0, 0, CZ + 3); sc.add(raysA);
+    raysB = raySprite(12, 0xd2f4f6, 0.62, 82, false); raysB.position.set(0, 0, CZ + 2.5); sc.add(raysB);
+    raysC = raySprite(21, 0xffffff, 0.45, 118, false); raysC.position.set(0, 0, CZ + 2); sc.add(raysC);
+    cyanBeam = raySprite(31, 0x86e4f2, 0.4, 86, false); cyanBeam.position.set(0, 0, CZ + 1.8); sc.add(cyanBeam);
+
+    // ── 终幕爆闪的外扩模糊环 ─────────────────────────────────────────────
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.028, 6, 72), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+      m.position.set(0, 0, CZ + 4 + i * 0.5); sc.add(m); bigRings.push(m);
+    }
+
+    // ── 故障横带（全屏加色四边形）──────────────────────────────────────────
+    glitchQ = screenQuad(BURST_GLITCH_FRAG, { tG: { value: burstGlitchTex() }, uAmt: { value: 0 }, uSeed: { value: 0 } }, { blending: THREE.AdditiveBlending, order: 950 });
+    glitchQ.frustumCulled = false; sc.add(glitchQ);
+
+    // ── 线框 HUD（DOM）────────────────────────────────────────────────────
+    hud = document.createElement('div');
+    hud.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none;opacity:0;transform-origin:960px 520px';
+    hud.innerHTML = burstHudSvg();
+    s.domRoot.appendChild(hud);
   };
+
   s.update = (t, app) => {
     const lt = t - 23.04;
     bgQuad.userData.u.uTime.value = t;
-    // 星爆扩张
-    const grow = 1 + 0.14 * lt + 1.25 * Math.pow(seg(t, 25.0, 25.76), 2.2);
-    s.star.scale.setScalar(grow);
-    s.star.rotation.z = lt * 0.22 + Math.pow(seg(t, 25.0, 25.76), 2) * 0.6;
-    starParts[1].material.rotation = lt * 0.15; starParts[2].material.rotation = -lt * 0.11; starParts[3].material.rotation = lt * 0.07;
-    const fadeK = smooth(seg(t, 23.04, 23.3));
-    starParts.forEach((p, i) => {
-      const baseOp = [1, 0.5, 0.4, 0.3, 0.5, 0.35, 0.3][i];
-      p.material.opacity = baseOp * fadeK * (0.8 + 0.2 * Math.sin(lt * 9 + i));
-    });
-    // 隧道板飞向镜头
-    for (const p of panels) {
-      let z = ((p.z0 + lt * 34) % 150 + 150) % 150 - 150 + 8;   // -142 .. 8
-      const d = -z;                                              // 到镜头距离
-      const px = Math.cos(p.a + lt * p.roll) * p.r, py = Math.sin(p.a + lt * p.roll) * p.r;
-      p.m.position.set(px, py, z);
-      // 越靠近越亮的过曝感；尾段压暗避免盖住星爆
-      p.m.visible = d > 2;
-    }
-    // 隧道中心位置随推进微移
-    tunnel.position.x = Math.sin(lt * 0.5) * 1.4; tunnel.position.y = Math.cos(lt * 0.4) * 0.9;
-    tunnel.rotation.z = Math.sin(lt * 0.35) * 0.12;
 
-    const w = smooth(seg(t, 25.02, 25.72));
-    app.post.set({ grain: 0.09, vignette: 0.35, exposure: 0.9 + 0.4 * w, sat: 0.86 - 0.2 * w, contrast: 1.06, tint: [0.96, 1.0, 1.0], ca: 0.0012, flashAmt: Math.pow(w, 1.6) * 0.96, flash: [1, 1, 0.98], fade: 1 });
-    app.post.setBloom(0.42, 0.75, 0.52);
+    // ── 时序 ─────────────────────────────────────────────────────────────
+    const ex = seg(t, 25.10, 25.66);                     // 终幕爆闪
+    const exS = smooth(ex);
+    const heat = smooth(seg(t, 23.04, 25.05));           // 光核渐热
+    // 行程：前段缓漂，24.0 起加速，25.0 后再提速
+    const travel = 3 * lt + 7.5 * Math.pow(Math.max(0, lt - 0.85), 2.1) + 15 * Math.pow(Math.max(0, lt - 1.9), 2.3);
+    const spin = lt * 0.14;
+
+    // ── 相机（装在火箭头部）：轻微抖动/滚转，冲顶时视野张开 ──────────────────
+    const cam = s.camera;
+    const shk = 0.003 + 0.006 * heat + 0.045 * exS;
+    cam.position.set(Math.sin(t * 53.1) * shk, Math.sin(t * 47.7 + 1.0) * shk, 0);
+    cam.rotation.z = Math.sin(lt * 0.9) * 0.02 + Math.sin(t * 39.0) * 0.004 + Math.sin(t * 71.0) * 0.008 * exS;
+    cam.fov = 44 + 2.5 * Math.sin(lt * 0.75) + 8.0 * exS;
+    cam.updateProjectionMatrix();
+
+    // ── 肋环 ─────────────────────────────────────────────────────────────
+    for (let i = 0; i < BURST_NR; i++) {
+      const sPos = ((((i * (BURST_SPAN / BURST_NR) + travel) % BURST_SPAN) + BURST_SPAN) % BURST_SPAN);
+      const z = sPos - BURST_SPAN, d = -z;
+      const fade = smooth(seg(d, 1.5, 8.0)) * (0.14 + 0.86 * (1 - smooth(seg(d, 22, BURST_SPAN))));
+      dummy.position.set(0, 0, z); dummy.rotation.set(0, 0, spin * 0.3); dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix(); ringMesh.setMatrixAt(i, dummy.matrix);
+      const b = (0.10 + 0.19 * heat) * fade * (0.86 + 0.14 * Math.sin(t * 9 + i));
+      tc.setRGB(b, b * 1.04, b * 1.08); ringMesh.setColorAt(i, tc);
+    }
+    ringMesh.instanceMatrix.needsUpdate = true; ringMesh.instanceColor.needsUpdate = true;
+
+    // ── 螺旋壁板 ─────────────────────────────────────────────────────────
+    for (let i = 0; i < panelData.length; i++) {
+      const p = panelData[i];
+      if (p.skip) { dummy.position.set(0, 0, 9999); dummy.scale.set(0, 0, 0); dummy.updateMatrix(); panelMesh.setMatrixAt(i, dummy.matrix); continue; }
+      const sPos = ((((p.phase + travel) % BURST_SPAN) + BURST_SPAN) % BURST_SPAN);
+      const z = sPos - BURST_SPAN, d = -z;
+      const fade = smooth(seg(d, 2.6, 9.5)) * (0.22 + 0.78 * (1 - smooth(seg(d, 26, 55))));
+      const a = p.ang + spin;
+      dummy.position.set(Math.cos(a) * BURST_R, Math.sin(a) * BURST_R, z);
+      dummy.rotation.set(0, 0, a + Math.PI / 2); dummy.scale.set(p.w, 0.05, p.len);
+      dummy.updateMatrix(); panelMesh.setMatrixAt(i, dummy.matrix);
+      const b = p.b * fade * (0.62 + 0.38 * heat) * 1.02;
+      if (p.cyan) tc.setRGB(b * 0.6, b * 0.95, b * 1.06); else tc.setRGB(b, b * 0.99, b * 0.97);
+      panelMesh.setColorAt(i, tc);
+    }
+    panelMesh.instanceMatrix.needsUpdate = true; panelMesh.instanceColor.needsUpdate = true;
+
+    // ── 放射细长光线 ─────────────────────────────────────────────────────
+    for (let i = 0; i < RAYN; i++) {
+      const r = rayData[i];
+      const tw = 0.72 + 0.28 * Math.sin(t * (6 + (i % 7)) + r.ph);
+      dummy.position.set(0, 0, CZ + 3.2);
+      dummy.rotation.set(0, 0, r.ang + lt * r.spd + Math.sin(lt * 0.5 + i) * 0.03);
+      dummy.scale.set(r.len * (1 + 0.5 * exS), r.th * (1 + 0.8 * exS), 1);
+      dummy.updateMatrix(); rayMesh.setMatrixAt(i, dummy.matrix);
+      const b = r.b * tw * (0.5 + 0.5 * heat) * (0.85 + 0.6 * exS) * 1.25;
+      if (r.cyan) tc.setRGB(b * 0.55, b * 0.92, b * 1.08); else tc.setRGB(b, b * 0.99, b * 0.97);
+      rayMesh.setColorAt(i, tc);
+    }
+    rayMesh.instanceMatrix.needsUpdate = true; rayMesh.instanceColor.needsUpdate = true;
+
+    // ── 光核 ─────────────────────────────────────────────────────────────
+    const grow = 1 + 0.28 * heat + 0.35 * Math.pow(seg(t, 24.6, 25.2), 2);
+    coreGlow.scale.setScalar((5.2 + 2.2 * heat) * grow * (1 + 3.4 * exS));
+    coreHalo.scale.setScalar((17 + 6 * heat) * (1 + 2.2 * exS));
+    coreWide.scale.setScalar((40 + 14 * heat) * (1 + 1.6 * exS));
+    coreHalo.material.opacity = 0.38 + 0.3 * exS;
+    coreWide.material.opacity = 0.2 + 0.3 * exS;
+    streakA.scale.set((78 + 26 * exS) * (0.96 + 0.04 * Math.sin(t * 31)), 1.25 + 0.35 * heat + 1.4 * exS, 1);
+    streakB.scale.set(88 + 30 * exS, 3.4 + 1.0 * heat + 5 * exS, 1);
+    streakA.material.opacity = 0.85 + 0.15 * exS;
+    streakB.material.opacity = 0.28 + 0.22 * exS;
+    ringCore.scale.setScalar(1 + 0.12 * heat + 0.45 * exS);
+    ringCore.material.opacity = 0.85 * (0.85 + 0.15 * Math.sin(t * 23));
+    raysA.material.rotation = lt * 0.16; raysB.material.rotation = -lt * 0.11; raysC.material.rotation = lt * 0.07; cyanBeam.material.rotation = -lt * 0.2 + 0.6;
+    raysA.scale.setScalar((46 + 10 * heat) * (1 + 1.1 * exS)); raysA.material.opacity = 0.42;
+    raysB.scale.setScalar((82 + 14 * heat) * (1 + 0.9 * exS)); raysB.material.opacity = 0.3;
+    raysC.scale.setScalar(118 * (1 + 0.8 * exS)); raysC.material.opacity = 0.18;
+    cyanBeam.scale.setScalar(86 * (1 + 0.6 * exS)); cyanBeam.material.opacity = 0.28;
+    bigRings.forEach((m, i) => {
+      const ph = seg(t, 25.14 + i * 0.045, 25.66 + i * 0.02);
+      m.scale.setScalar(1.3 + (8.5 + i * 2.6) * Math.pow(ph, 1.35));
+      m.material.opacity = Math.pow(ph, 1.2) * (1 - 0.55 * seg(t, 25.5 + i * 0.02, 25.78)) * (0.95 - i * 0.12);
+    });
+
+    // ── 故障横带 ─────────────────────────────────────────────────────────
+    const gl = env(t, 23.62, 23.9, 24.85, 25.12) * (0.55 + 0.45 * stepNoise(t, 0.06, 7)) + env(t, 23.04, 23.06, 23.2, 23.34) * 0.6;
+    glitchQ.visible = gl > 0.01;
+    glitchQ.material.uniforms.uAmt.value = 1.8 * gl;
+    glitchQ.material.uniforms.uTime.value = t;
+    glitchQ.material.uniforms.uSeed.value = Math.floor(t * 12.5);
+
+    // ── 线框 HUD ─────────────────────────────────────────────────────────
+    const hudK = env(t, 23.04, 23.24, 23.95, 24.3);
+    hud.style.opacity = (hudK * 0.95).toFixed(3);
+    if (hudK > 0.001) {
+      const scH = 1.0 + 0.10 * (1 - easeOutCubic(seg(t, 23.04, 23.6))) + 0.05 * easeOutCubic(seg(t, 23.9, 24.3));
+      const jx = (stepNoise(t, 0.05, 31) - 0.5) * 7 * hudK, jy = (stepNoise(t, 0.05, 57) - 0.5) * 4 * hudK;
+      hud.style.transform = `translate(${jx.toFixed(1)}px, ${jy.toFixed(1)}px) scale(${scH.toFixed(4)})`;
+      hud.style.filter = `brightness(${(0.85 + 0.3 * stepNoise(t, 0.07, 9)).toFixed(2)})`;
+    }
+
+    // ── 调色 ─────────────────────────────────────────────────────────────
+    const flashIn = Math.pow(1 - smooth(seg(t, 23.04, 23.18)), 1.6);
+    const flashAmt = Math.min(1, 0.42 * flashIn + 0.97 * Math.pow(smooth(seg(t, 25.44, 25.78)), 1.3));
+    app.post.set({
+      grain: 0.085, vignette: 0.44 - 0.1 * exS, exposure: 0.94 + 0.14 * heat + 0.2 * exS, sat: 0.9 - 0.25 * exS,
+      contrast: 1.08 - 0.06 * exS, tint: [0.96, 1.0, 1.03], ca: 0.0014 + 0.003 * exS + 0.0012 * heat,
+      flashAmt, flash: [0.99, 1.0, 1.0], fade: 1,
+    });
+    app.post.setBloom(0.5 + 0.22 * heat + 0.75 * exS, 0.7, 0.76 - 0.2 * exS);
   };
   return s;
 }

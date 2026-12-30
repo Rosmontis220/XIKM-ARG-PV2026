@@ -172,7 +172,7 @@ export function shotMono(app) {
     for (const [x, y, w, h, seed, bright] of PN) {
       const cv = document.createElement('canvas'); cv.width = Math.round(w / 1.2); cv.height = Math.round(h / 1.2);
       Object.assign(cv.style, { position: 'absolute', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', border: '1px solid rgba(200,232,232,.22)' });
-      uiRoot.appendChild(cv); panelEls.push({ cv, x, y, w, h, seed, bright: !!bright });
+      uiRoot.appendChild(cv); panelEls.push({ cv, x, y, w, h, seed, bright: !!bright, amp: 16 + h * 0.15, sp: 1.5 + ((seed * 37) % 100) / 100 * 1.1, ph: seed * 1.73, sway: 4 + (seed % 5) });
     }
     s.uiRoot = uiRoot;
   };
@@ -212,13 +212,16 @@ export function shotMono(app) {
       s.uiRoot.querySelectorAll('[data-extra="ui"]').forEach((e) => { e.style.opacity = (0.9 * aK).toFixed(3); });
       s.bgSvg.style.opacity = (0.25 + 0.75 * aK).toFixed(3);
     }
-    // 故障竖条：全程存在，前段强抖动
+    // 故障竖条：全程存在，随时间上下往复移动（叠轻微横向摆动），前段强抖动
     const tick = Math.floor(t * 12.5); const rnd = mulberry32(tick * 29 + 3);
     const jitterK = 1 - 0.75 * seg(t, 19.2, 20.0);
     for (const p of panelEls) {
       if (p._tick !== tick) { p._tick = tick; p.cv.getContext('2d').clearRect(0, 0, p.cv.width, p.cv.height); drawStripGlitch(p.cv.getContext('2d'), p.cv.width, p.cv.height, p.seed, tick, p.bright); }
       const jx = (rnd() - 0.5) * 12 * jitterK, jy = (rnd() - 0.5) * 3 * jitterK;
-      p.cv.style.transform = `translate(${jx.toFixed(1)}px, ${jy.toFixed(1)}px)`;
+      const wave = lt * p.sp + p.ph;
+      const oy = Math.sin(wave) * p.amp + Math.sin(wave * 2.17 + 1.3) * p.amp * 0.24;
+      const ox = Math.sin(lt * p.sp * 0.53 + p.ph * 0.7) * p.sway;
+      p.cv.style.transform = `translate(${(jx + ox).toFixed(1)}px, ${(oy + jy).toFixed(1)}px)`;
       p.cv.style.opacity = (0.82 + 0.18 * rnd()).toFixed(2);
     }
     // 调色

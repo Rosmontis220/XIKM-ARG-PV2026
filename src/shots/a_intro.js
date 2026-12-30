@@ -74,7 +74,9 @@ export function shotChips(app) {
     bgQuad = gradQuad([0.215, 0.275, 0.285], [0.30, 0.385, 0.395], [0.20, 0.265, 0.275], { midPos: 0.56, vig: 0.42, glow: [0.09, 0.115, 0.115], glowC: [0.42, 0.56], glowR: 0.55 });
     sc.add(bgQuad);
 
-    const darkMat = new THREE.MeshBasicMaterial({ color: 0x0b1113 });
+    // 黑色物块：自建 3D 盒体（单体 / 双联 / 三联），沿各自轴翻滚旋转
+    const darkMat = new THREE.MeshBasicMaterial({ color: 0x080c0e });
+    const unitBox = new THREE.BoxGeometry(1, 1, 1);
     const lineMat = new THREE.LineBasicMaterial({ color: 0x9db9ba, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false });
     const rnd = mulberry32(2024);
     const vanish = new THREE.Vector3(0, 0, -420);
@@ -84,8 +86,17 @@ export function shotChips(app) {
       const rr = 0.34 + Math.pow(rnd(), 0.72) * 0.86;         // 屏幕半径系数
       const sx = Math.cos(ang) * rr * 1.32, sy = Math.sin(ang) * rr * 0.80;
       const d0 = 10 + rnd() * 150;
-      const sizeFrac = (0.026 + rnd() * 0.035) * (0.75 + rr * 0.45);
-      const g = instance(app, 'chip', darkMat);
+      const sizeFrac = (0.030 + rnd() * 0.036) * (0.75 + rr * 0.45);
+      // 物块本体：1~3 个方块拼成（原片有单块 / 双联 / 三联黑块）
+      const g = new THREE.Group();
+      const nBlk = rnd() < 0.42 ? 1 : rnd() < 0.78 ? 2 : 3;
+      const bw = 0.66 + rnd() * 0.28, bh = 0.46 + rnd() * 0.24, bd = 0.28 + rnd() * 0.18;
+      for (let k = 0; k < nBlk; k++) {
+        const bm = new THREE.Mesh(unitBox, darkMat);
+        bm.scale.set(bw, bh, bd);
+        bm.position.set(k === 0 ? 0 : (Math.floor((k + 1) / 2)) * (rnd() < 0.5 ? 0.52 : -0.52), k === 2 ? (rnd() - 0.5) * 0.5 : (rnd() - 0.5) * 0.26, 0);
+        g.add(bm);
+      }
       g.userData = { ...g.userData };
       const holder = new THREE.Group();
       holder.add(g);
@@ -95,8 +106,10 @@ export function shotChips(app) {
       const line = new THREE.Line(lg, lineMat);
       line.frustumCulled = false;
       sc.add(holder, line);
-      chips.push({ g, holder, line, d0, sx, sy, sizeFrac, ang,
-        ax: rnd() * 6.28, ay: rnd() * 6.28, wx: (rnd() - 0.5) * 1.6, wy: (rnd() - 0.5) * 1.6,
+      chips.push({ g, holder, line, d0, sx, sy, sizeFrac, ang, rr,
+        ov: 0.26 + rnd() * 0.1,   // 绕中心顺时针公转角速度
+        ax: rnd() * 6.28, ay: rnd() * 6.28, az: rnd() * 6.28,
+        wx: (rnd() - 0.5) * 3.4, wy: (rnd() - 0.5) * 3.4, wz: (rnd() - 0.5) * 2.6,
         lineScale: 0.55 + rnd() * 0.4 });
     }
 
@@ -138,11 +151,12 @@ export function shotChips(app) {
 
     for (const c of chips) {
       let d = ((c.d0 - speed * lt) % range + range) % range + dmin;
-      const wx = c.sx * K * ASPECT * d, wy = c.sy * K * d;
+      const oa = c.ang - lt * c.ov;   // 顺时针公转（屏幕视角）
+      const wx = Math.cos(oa) * c.rr * 1.32 * K * ASPECT * d, wy = Math.sin(oa) * c.rr * 0.80 * K * d;
       const sca = c.sizeFrac * 2 * K * d / 1.55;
       c.holder.position.set(wx, wy, -d);
       c.holder.scale.setScalar(sca);
-      c.g.rotation.set(c.ax + lt * 0.5 * c.wx, c.ay + lt * 0.6 * c.wy, 0.25 * Math.sin(c.ax));
+      c.g.rotation.set(c.ax + lt * c.wx, c.ay + lt * c.wy, c.az + lt * c.wz);
       const pa = c.line.geometry.attributes.position;
       pa.setXYZ(0, wx, wy, -d);
       pa.setXYZ(1, 0, 0, -d - 380);
