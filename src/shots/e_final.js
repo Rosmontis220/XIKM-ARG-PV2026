@@ -535,7 +535,7 @@ export function shotGlyphFlux(app) {
       const d = document.createElement('div');
       const x2 = 960 + (x - 960) * 0.86, y2 = 552 + (y - 552) * 0.86;
       Object.assign(d.style, { position: 'absolute', left: (x2 - sz / 2) + 'px', top: (y2 - sz / 2) + 'px', width: sz + 'px', height: sz + 'px', background: '#edf0db', boxShadow: '0 0 12px rgba(236,242,220,.3)', transformOrigin: '50% 50%' });
-      const ic = (eggOn && i === 1) ? 'rabbit_apple' : ICONS[i % ICONS.length];
+      const ic = (eggOn && i === 23) ? 'rabbit_apple' : ICONS[i % ICONS.length];
       const im = new Image();
       im.src = ICON_BASE + ic + '.png'; im.draggable = false;
       Object.assign(im.style, { position: 'absolute', left: '4px', top: '4px', width: (sz - 8) + 'px', height: (sz - 8) + 'px', objectFit: 'contain', pointerEvents: 'none' });

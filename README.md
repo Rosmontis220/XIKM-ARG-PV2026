@@ -130,7 +130,7 @@ node tools/export_video.mjs --out output/pv_1080p60.mp4
 
 ## 彩蛋（2026 ARG，2 处）
 
-- 68.36–70.80 s 图标涡流镜头：边缘一枚图标瓦片为**兔耳金苹果**（兔穴 / 兔耳金苹果；图标按实物照描边生成，`public/assets/arg/icons/rabbit_apple.png`）；
+- 68.36–70.80 s 图标涡流镜头：图标簇中一枚瓦片为**兔耳金苹果**（兔穴 / 兔耳金苹果；图标按实物照描边生成，`public/assets/arg/icons/rabbit_apple.png`）；
 - 73.52–74.50 s 绿屏 CRT：右下文字上方逐行敲出**遗闻之钟计划**（Forgotten_Lore）招募公告里的 ASCII 沙漏，右侧日期 `27.01.01`。
 - 网址后加 `?eggs=0` 可整体关闭彩蛋；彩蛋不占文字槽位，不改时长与音频。
 
