@@ -805,147 +805,174 @@ export function shotMega(app) {
 
 
 // ════════════════════════════════════════════════════════════════════════════
-// 16 blue [48.95, 53.30) — 青色蓝图：倒置全息机械 + 中央标题（续用 43.8s 的报文元素）
+// 16 blue [48.95, 53.30) — 青色蓝图：邮路终端线稿（轨道椭圆 + 30 槽位节点环 + 中心刻度轮盘）+ 中央标题
+//   实验分支：把原来的 3D 巨构线框换成「邮路终端」网页的线稿语言（journey 段：30 个空位 / 倾角轨道 / 引线标注）
 // ════════════════════════════════════════════════════════════════════════════
 export function shotBlue(app) {
   const s = makeGL(app, 'blue', 48.95, 53.30, 42);
-  let bgQuad, holo, models = [], beams = [], glows = [], root, txts = {}, indicator, mintLine, laser, rightNo, mini, tickSvg;
+  let bgQuad, wrap, svg, nodeG, tickG, laser, litNodes = [], dashes = [], indicator, miniA, miniB, l1, l2, no, ft;
+  const CX = 960, CY = 560, RING_R = 330;
+  const LIT = { 0: 1, 2: 1, 5: 1 };          // 3 / 30 已点亮（对应邮路终端「3 枚已经抵达」）
   s.build = () => {
     const sc = s.scene;
-    // 背景：青灰渐变 + 细网格 + 暗角
+    // 背景：青灰渐变 + 细网格 + 暗角（沿用）
     bgQuad = screenQuad(/* glsl */`
       uniform float uT, uDark; varying vec2 vUv;
       void main(){
         vec2 p = vUv; vec3 c = mix(vec3(0.19, 0.32, 0.35), vec3(0.29, 0.43, 0.45), smoothstep(0.0, 1.0, 1.0 - abs(p.y - 0.55) * 1.4));
-        // 下方略亮
         c += vec3(0.06, 0.09, 0.09) * smoothstep(0.55, 0.0, p.y);
-        // 细网格
         vec2 g = abs(fract(p * vec2(38.0, 21.0)) - 0.5);
         float gl = smoothstep(0.47, 0.5, max(g.x, g.y));
         c += vec3(0.05, 0.075, 0.075) * gl * 0.55;
         vec2 g2 = abs(fract(p * vec2(7.0, 4.0)) - 0.5);
         c += vec3(0.04, 0.06, 0.06) * smoothstep(0.485, 0.5, max(g2.x, g2.y)) * 0.8;
-        // 顶部压暗
         c *= 1.0 - 0.22 * smoothstep(0.55, 1.0, p.y);
         c *= 1.0 + uDark * 0.25;
         gl_FragColor = vec4(c, 1.0);
       }`, { uT: { value: 0 }, uDark: { value: 0 } }, { order: -10 });
     sc.add(bgQuad);
 
-    root = new THREE.Group(); sc.add(root); s.root = root;
-    const fillMat = (op = 0.42) => new THREE.MeshBasicMaterial({ color: 0x3d8490, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide });
-    // 倒置全息机械群：巨型蓝图线框铺满全屏（塔 / 环站 / 航母 / 引擎舱 / 主角舰）
-    const mk = (name, pos, rot, scl, edgeOp = 0.5, fillOp = 0.42) => {
-      const g = instance(app, name, fillMat(fillOp));
-      addEdges(g, 0xe4f0e2, edgeOp, 22);
-      g.position.set(...pos); g.rotation.set(...rot); g.scale.setScalar(scl);
-      root.add(g); models.push(g); return g;
-    };
-    // 远景（压暗一点）
-    mk('tower', [-4.6, 0.6, -16.5], [0.04, -0.3, 0.06], 2.0, 0.55, 0.34);
-    mk('tower', [3.8, 1.4, -16.0], [-0.04, 0.2, -0.10], 1.7, 0.55, 0.34);
-    mk('ring_station', [5.6, -2.2, -15.2], [1.0, 0.3, 0.4], 1.25, 0.55, 0.3);
-    // 中景（主体）
-    mk('ring_station', [-10.4, 3.6, -13.0], [0.3, 0.2, 2.5], 1.45, 0.82, 0.36);
-    mk('tower', [-13.8, -1.2, -12.6], [0.1, 0.4, 0.2], 1.7, 0.82, 0.36);
-    mk('tower', [12.6, 1.0, -13.4], [-0.08, 0.2, -0.24], 1.55, 0.82, 0.36);
-    mk('ship_carrier', [1.4, 5.9, -12.4], [0.25, 0.15, -0.28], 1.5, 0.85, 0.4);
-    mk('ship_carrier', [-3.8, -3.2, -11.6], [0.5, 0.35, 1.42], 1.35, 0.85, 0.4);
-    // 近景（更大更亮）
-    mk('engine_pod', [9.2, -2.6, -8.8], [0.3, 0.5, 1.9], 2.6, 0.95, 0.4);
-    mk('engine_pod', [-9.6, -5.0, -9.2], [-0.2, 0.6, 0.72], 2.2, 0.95, 0.4);
-    mk('ship_hero', [3.8, -4.8, -9.6], [0.2, 0.25, 0.92], 2.0, 0.88, 0.42);
-    mk('engine_pod', [13.6, 6.0, -9.6], [0.5, -0.3, 2.4], 2.6, 0.92, 0.38);
-    // 蓝图竖丝：细长竖线，补足原片的密集线稿感
-    {
-      const rr = mulberry32(5050); const vp = [];
-      for (let i = 0; i < 72; i++) {
-        const x = (rr() - 0.5) * 46, z = -6 - rr() * 12, y0 = (rr() - 0.5) * 16;
-        const len = 2.5 + rr() * 9, tilt = (rr() - 0.5) * 0.16;
-        vp.push(x, y0, z, x + Math.sin(tilt) * len, y0 + len, z);
-        if (rr() > 0.6) vp.push(x - len * 0.45, y0 + len * 0.5, z, x + len * 0.45, y0 + len * 0.38, z);
-      }
-      const vl = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(vp, 3)), new THREE.LineBasicMaterial({ color: 0xcfeef0, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
-      vl.renderOrder = -1; root.add(vl); s.wires = vl;
-    }
-
-    // 交叉光束
-    const mkStreak = (w, h, col = 0xeaf8f6) => { const st = streakSprite(col, 0.2, w, h, false); root.add(st); beams.push(st); return st; };
-    mkStreak(44, 2.2); s.b0 = beams[0];
-    mkStreak(36, 1.2, 0xfff3da);
-    // 大光斑（沿中央横带分布的亮团）
-    const g1 = namedGlow('teal', 0xe2f8f4, 0.22, 12); g1.position.set(-7.6, 1.0, -10); root.add(g1); glows.push(g1);
-    const g2 = namedGlow('warm', 0xfff2d4, 0.36, 8); g2.position.set(-4.4, 0.6, -9); root.add(g2); glows.push(g2);
-    const g3 = namedGlow('warm', 0xfff6dc, 0.34, 7); g3.position.set(6.6, 0.2, -9.2); root.add(g3); glows.push(g3);
-    const g4 = namedGlow('teal', 0xe8fbf8, 0.2, 9); g4.position.set(-12.2, -3.4, -10.5); root.add(g4); glows.push(g4);
-    const g5 = namedGlow('warm', 0xfff4da, 0.28, 7); g5.position.set(-10.6, -1.2, -9.6); root.add(g5); glows.push(g5);
-    const g6 = namedGlow('warm', 0xfff4da, 0.26, 6); g6.position.set(10.2, 1.6, -9.8); root.add(g6); glows.push(g6);
-    s.beams = beams;
-    // 3D 中的斜线（薄荷色细线）
-    const ml = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-14, -8, 0), new THREE.Vector3(14, 8, 0)]);
-    mintLine = new THREE.Line(ml, new THREE.LineBasicMaterial({ color: 0xb8ead8, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending }));
-    mintLine.position.set(0, 0, -5); sc.add(mintLine);
-    // 粉红细激光（3D 中横扫）
-    const lz = namedGlow('pink', 0xff6a6a, 0.0, 6); lz.scale.set(30, 0.22, 1); lz.position.set(0, -2.6, -6); sc.add(lz); laser = lz;
+    // 粉红细激光（3D 中横扫，保留）
+    laser = namedGlow('pink', 0xff6a6a, 0.0, 6); laser.scale.set(30, 0.22, 1); laser.position.set(0, -2.6, -6); sc.add(laser);
 
     // ── DOM ──
     const r = s.domRoot;
-    const wrap = document.createElement('div'); wrap.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px'; r.appendChild(wrap); s.wrap = wrap;
-    // 顶部极小标签 & 右侧刻度
-    const miniA = T(TXT.blueMini, 900, 452, { cls: 'mono slot', size: 14, color: 'rgba(228,242,238,.8)', ls: '0.12em' }); miniA.dataset.slot = 'blueMini';
-    const miniB = T(TXT.blueMini, 1016, 590, { cls: 'mono slot', size: 14, color: 'rgba(228,242,238,.8)', ls: '0.12em' }); miniB.dataset.slot = 'blueMini';
-    const l1 = T(TXT.blueL1, 0, 486, { cls: 'din slot', size: 50, weight: 800, color: '#f3edd6', align: 'center' }); l1.dataset.slot = 'blueL1';
-    const l2 = T(TXT.blueL2, 0, 532, { cls: 'din slot', size: 50, weight: 800, color: '#f3edd6', align: 'center' }); l2.dataset.slot = 'blueL2';
+    wrap = document.createElement('div'); wrap.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px'; r.appendChild(wrap); s.wrap = wrap;
+
+    // 邮路终端网页线稿：大倾角轨道椭圆 + 30 槽位节点环 + 中心刻度 + 引线标注
+    const NS = 'http://www.w3.org/2000/svg';
+    svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 1920 1080');
+    Object.assign(svg.style, { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', overflow: 'visible' });
+
+    // 1) 大轨道椭圆
+    const orbitG = document.createElementNS(NS, 'g');
+    orbitG.setAttribute('fill', 'none'); orbitG.setAttribute('stroke', '#dff5ee'); orbitG.setAttribute('stroke-linecap', 'round');
+    orbitG.innerHTML = `
+      <ellipse cx="${CX}" cy="${CY}" rx="1500" ry="740" transform="rotate(9 ${CX} ${CY})" stroke-width="1.2" opacity=".15" stroke-dasharray="1 14"/>
+      <ellipse cx="${CX}" cy="${CY}" rx="1210" ry="520" transform="rotate(-13 ${CX} ${CY})" stroke-width="1.6" opacity=".30" stroke-dasharray="2 12"/>
+      <ellipse cx="${CX}" cy="${CY}" rx="1040" ry="430" transform="rotate(-13 ${CX} ${CY})" stroke-width="1.3" opacity=".32"/>
+      <ellipse cx="${CX}" cy="${CY}" rx="860" ry="330" transform="rotate(24 ${CX} ${CY})" stroke-width="1.4" opacity=".30"/>
+      <ellipse cx="${CX}" cy="${CY}" rx="900" ry="900" stroke-width="1.1" opacity=".13" stroke-dasharray="40 16 4 16"/>
+    `;
+    dashes = [...orbitG.querySelectorAll('ellipse')].map((el, i) => [el, [4, 9, 16, -7, 3][i] || 0]);
+    svg.appendChild(orbitG);
+
+    // 2) 30 槽位节点环（30 个节点，3 个已点亮）
+    nodeG = document.createElementNS(NS, 'g');
+    let spokes = '', nodes = '';
+    for (let i = 0; i < 30; i++) {
+      const a = (-90 + i * 12) * Math.PI / 180;
+      const x = CX + Math.cos(a) * RING_R, y = CY + Math.sin(a) * RING_R;
+      spokes += `<line x1="${(CX + Math.cos(a) * 150).toFixed(1)}" y1="${(CY + Math.sin(a) * 150).toFixed(1)}" x2="${(CX + Math.cos(a) * (RING_R - 14)).toFixed(1)}" y2="${(CY + Math.sin(a) * (RING_R - 14)).toFixed(1)}" stroke="#dff5ee" stroke-width="1" opacity=".13"/>`;
+      if (LIT[i]) {
+        nodes += `<g class="lit" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+          <circle r="18" fill="none" stroke="#ffe2a0" stroke-width="1.7" opacity=".9"/>
+          <circle r="10" fill="none" stroke="#ffe2a0" stroke-width="1.2" opacity=".55"/>
+          <circle r="5.5" fill="#fff3d2"/>
+        </g>`;
+      } else {
+        nodes += `<g class="slot" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+          <circle r="11" fill="none" stroke="#dff5ee" stroke-width="1.2" opacity=".42"/>
+          <circle r="4.2" fill="#dff5ee" opacity=".55"/>
+        </g>`;
+      }
+    }
+    nodeG.innerHTML = `<circle cx="${CX}" cy="${CY}" r="${RING_R}" fill="none" stroke="#dff5ee" stroke-width="1.3" opacity=".28" stroke-dasharray="2 10"/>${spokes}${nodes}`;
+    svg.appendChild(nodeG);
+    litNodes = [...nodeG.querySelectorAll('.lit')];
+
+    // 3) 中心轮盘刻度 + 十字准线
+    tickG = document.createElementNS(NS, 'g');
+    let ticks = '';
+    for (let i = 0; i < 72; i++) {
+      const a = i * 5 * Math.PI / 180;
+      const r0 = 178, r1 = i % 6 === 0 ? 196 : 187;
+      ticks += `<line x1="${(CX + Math.cos(a) * r0).toFixed(1)}" y1="${(CY + Math.sin(a) * r0).toFixed(1)}" x2="${(CX + Math.cos(a) * r1).toFixed(1)}" y2="${(CY + Math.sin(a) * r1).toFixed(1)}" stroke="#dff5ee" stroke-width="${i % 6 === 0 ? 1.8 : 1}" opacity="${i % 6 === 0 ? 0.68 : 0.34}"/>`;
+    }
+    tickG.innerHTML = `${ticks}
+      <circle cx="${CX}" cy="${CY}" r="150" fill="none" stroke="#dff5ee" stroke-width="1.6" opacity=".55"/>
+      <circle cx="${CX}" cy="${CY}" r="166" fill="none" stroke="#dff5ee" stroke-width="1" opacity=".32" stroke-dasharray="1 7"/>
+      <circle cx="${CX}" cy="${CY}" r="248" fill="none" stroke="#dff5ee" stroke-width="1.1" opacity=".22"/>
+      <line x1="${CX - 980}" y1="${CY}" x2="${CX - 268}" y2="${CY}" stroke="#dff5ee" stroke-width="1.1" opacity=".2"/>
+      <line x1="${CX + 268}" y1="${CY}" x2="${CX + 980}" y2="${CY}" stroke="#dff5ee" stroke-width="1.1" opacity=".2"/>
+      <line x1="${CX}" y1="${CY - 520}" x2="${CX}" y2="${CY - 268}" stroke="#dff5ee" stroke-width="1.1" opacity=".2"/>
+      <line x1="${CX}" y1="${CY + 268}" x2="${CX}" y2="${CY + 520}" stroke="#dff5ee" stroke-width="1.1" opacity=".2"/>
+    `;
+    svg.appendChild(tickG);
+
+    // 4) 引线标注（沿用网页的终端信息口径）
+    const A = (px, py, lx, ly, txt, anc = 'start') => `<g>
+      <line x1="${px}" y1="${py}" x2="${lx}" y2="${ly}" stroke="#dff5ee" stroke-width="1" opacity=".42" stroke-dasharray="2 5"/>
+      <circle cx="${px}" cy="${py}" r="3" fill="#dff5ee" opacity=".85"/>
+      <text x="${lx + (anc === 'end' ? -10 : 10)}" y="${ly + 5}" fill="#dff5ee" font-size="15" letter-spacing="2.2" opacity=".82" text-anchor="${anc}">${txt}</text>
+    </g>`;
+    const WAVE = (() => { const rr = mulberry32(707); let pts = ''; for (let i = 0; i < 44; i++) { const h = 3 + Math.abs(Math.sin(i * 1.37 + 0.6)) * 16 * (0.5 + rr() * 0.7); pts += `${(1520 + i * 3.4).toFixed(1)},${(962 - h).toFixed(1)} ${(1520 + i * 3.4 + 1.4).toFixed(1)},${(962 + h * 0.55).toFixed(1)} `; } return `<polyline points="${pts.trim()}" fill="none" stroke="#dff5ee" stroke-width="1.4" opacity=".62"/>`; })();
+    const anno = document.createElementNS(NS, 'g');
+    anno.setAttribute('font-family', 'Consolas, "Cascadia Mono", monospace');
+    anno.innerHTML = `
+      ${A(CX - 423, CY - 234, 384, 236, 'SLOT RING · 30 POSITIONS', 'end')}
+      ${A(CX + 423, CY - 234, 1536, 236, 'ARCHIVE LOAD 03 / 30')}
+      ${A(CX - 699, CY + 96, 252, 640, 'TRANSIT QUEUE 00', 'start')}
+      ${A(CX + 699, CY + 96, 1548, 640, 'ROUTE HEALTH · ALL LINES ONLINE')}
+      ${A(707, 772, 300, 900, 'POSTAL ROUTE TERMINAL // ROUTE ZERO', 'start')}
+      ${A(1213, 772, 1560, 858, 'SIGNAL MONITOR · LISTENING')}
+      <g transform="translate(0 -42)">${WAVE}</g>
+      <g opacity=".62">
+        <rect x="1520" y="232" width="12" height="12" fill="#ff6a5a" opacity=".9"/>
+        <text x="1440" y="243" fill="#ffb9b0" font-size="14" letter-spacing="2" text-anchor="end">ROUTE ZERO / HUNT ACTIVE</text>
+      </g>
+    `;
+    svg.appendChild(anno);
+    wrap.appendChild(svg);
+
+    // 顶部极小标签 & 中央标题（沿用原片版式）
+    miniA = T(TXT.blueMini, 900, 452, { cls: 'mono slot', size: 14, color: 'rgba(228,242,238,.8)', ls: '0.12em' }); miniA.dataset.slot = 'blueMini';
+    miniB = T(TXT.blueMini, 1016, 590, { cls: 'mono slot', size: 14, color: 'rgba(228,242,238,.8)', ls: '0.12em' }); miniB.dataset.slot = 'blueMini';
+    l1 = T(TXT.blueL1, 0, 486, { cls: 'din slot', size: 50, weight: 800, color: '#f3edd6', align: 'center' }); l1.dataset.slot = 'blueL1';
+    l2 = T(TXT.blueL2, 0, 532, { cls: 'din slot', size: 50, weight: 800, color: '#f3edd6', align: 'center' }); l2.dataset.slot = 'blueL2';
     Object.assign(l1.style, { left: '0', width: '1920px' }); Object.assign(l2.style, { left: '0', width: '1920px' });
-    const no = T(TXT.blueNo, 0, 904, { cls: 'din slot', size: 34, weight: 800, color: '#f1ecd8', align: 'center' }); no.dataset.slot = 'blueNo';
+    no = T(TXT.blueNo, 0, 904, { cls: 'din slot', size: 34, weight: 800, color: '#f1ecd8', align: 'center' }); no.dataset.slot = 'blueNo';
     Object.assign(no.style, { left: '0', width: '1800px' });
-    // 括号点阵指示器
     indicator = document.createElement('div');
     Object.assign(indicator.style, { position: 'absolute', left: '1150px', top: '846px', fontFamily: 'var(--f-mono)', fontSize: '21px', color: 'rgba(240,246,236,.9)', letterSpacing: '7px', whiteSpace: 'nowrap' });
     indicator.textContent = '((  ▪  (  ▪  )  ▪  ))';
-    // 底部左小字
-    const ft = T(`${TXT.blueMini}  ·  ${TXT.blueL1}`, 70, 1008, { cls: 'mono', size: 14, color: 'rgba(228,242,238,.72)', ls: '0.14em' });
+    ft = T(`${TXT.blueMini}  ·  ${TXT.blueL1}`, 70, 1008, { cls: 'mono', size: 14, color: 'rgba(228,242,238,.72)', ls: '0.14em' });
     wrap.append(miniA, miniB, l1, l2, no, indicator, ft);
     s.l1 = l1; s.l2 = l2; s.miniA = miniA; s.miniB = miniB;
-    // 角落暗色图块（如原片右上/左下的深色矩形）
-    for (const [x, y, w, h, op] of [[0, 60, 150, 300, 0.25], [1760, 700, 160, 250, 0.22], [300, 880, 130, 140, 0.16]]) {
-      const d = document.createElement('div'); Object.assign(d.style, { position: 'absolute', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', background: `rgba(10,26,30,${op})` }); d.className = 'blueDeco'; wrap.appendChild(d);
-    }
   };
   s.update = (t, app) => {
     const lt = t - 48.95; const u = clamp(lt / 4.35);
-    const cam = s.camera;
-    cam.position.set(0, 0, 14); cam.lookAt(0, 0, -10);
     bgQuad.material.uniforms.uT.value = t;
     bgQuad.material.uniforms.uDark.value = smooth(seg(t, 52.4, 53.3));
-    
-    // 全息机械：缓慢旋转 + 下移
-    s.root.rotation.y = lerp(-0.22, 0.2, smooth(u));
-    s.root.rotation.z = lerp(0.06, -0.10, smooth(u));
-    s.root.position.set(lerp(0.9, -0.9, u), lerp(1.4, 0.1, smooth(u)), 0);
-    s.root.scale.setScalar(lerp(0.94, 1.12, smooth(u)));
-    // 光束缓慢转动
-    s.beams[0].material.rotation = 0.5 + lt * 0.12;
-    s.beams[1].material.rotation = -0.6 - lt * 0.1;
-    s.beams[0].material.opacity = 0.16 + 0.06 * Math.sin(t * 3.1);
-    s.beams[1].material.opacity = 0.13 + 0.05 * Math.sin(t * 2.3);
-    // 薄荷斜线旋转扫过
-    mintLine.rotation.z = lerp(-0.55, 0.3, smooth(u)) - 0.1 * Math.sin(lt * 1.3);
+
+    // 线稿整体：缓慢推近 + 平移（替代原镜头绕行）
+    svg.style.transformOrigin = `${CX}px ${CY}px`;
+    svg.style.transform = `translate(${lerp(20, -16, smooth(u)).toFixed(1)}px, ${lerp(8, -6, smooth(u)).toFixed(1)}px) scale(${lerp(0.94, 1.05, smooth(u)).toFixed(4)})`;
+    // 节点环与刻度轮盘反向缓旋
+    nodeG.setAttribute('transform', `rotate(${(lt * 2.4).toFixed(2)} ${CX} ${CY})`);
+    tickG.setAttribute('transform', `rotate(${(-lt * 3.2).toFixed(2)} ${CX} ${CY})`);
+    // 虚线轨道漂移
+    for (const [el, sp] of dashes) el.style.strokeDashoffset = (-lt * sp).toFixed(1);
+    // 已点亮的 3 个节点呼吸
+    litNodes.forEach((el, k) => { el.style.opacity = (0.68 + 0.32 * Math.sin(t * 3.4 + k * 1.9)).toFixed(3); });
+
     // 粉红激光：53.0 之后出现
     laser.material.opacity = smooth(seg(t, 52.85, 53.05)) * 0.8;
     laser.position.y = -2.6 + Math.sin(lt * 3) * 0.25;
-    // DOM
+
+    // DOM 标题
     const inK = env(t, 49.0, 49.16, 52.95, 53.12);
-    s.wrap.style.opacity = inK.toFixed(3);
+    wrap.style.opacity = inK.toFixed(3);
     const tk = easeOutCubic(seg(t, 49.02, 49.4));
-    s.l1.style.transform = `translateY(${((1 - tk) * 16).toFixed(1)}px)`;
-    s.l2.style.transform = `translateY(${((1 - tk) * 16).toFixed(1)}px)`;
+    l1.style.transform = `translateY(${((1 - tk) * 16).toFixed(1)}px)`;
+    l2.style.transform = `translateY(${((1 - tk) * 16).toFixed(1)}px)`;
     indicator.style.opacity = (0.55 + 0.45 * Math.abs(Math.sin(t * 3.6))).toFixed(3);
-    s.miniA.style.left = '860px'; s.miniB.style.left = '1012px';
+    miniA.style.left = '860px'; miniB.style.left = '1012px';
     // 53.0→53.3 泛白淡出
     const fo = smooth(seg(t, 52.95, 53.30));
-    app.post.set({ grain: 0.055, vignette: 0.3, exposure: 0.9 + 0.5 * fo, contrast: 1.06, sat: 1.0, tint: [0.96, 1.0, 1.0], flashAmt: Math.pow(fo, 1.6) * 0.82, flash: [0.92, 0.97, 0.96], fade: 1 - 0.0 * fo });
-    app.post.setBloom(0.14 + 0.3 * fo, 0.7, 0.78);
+    app.post.set({ grain: 0.055, vignette: 0.3, exposure: 0.98 + 0.46 * fo, contrast: 1.06, sat: 1.0, tint: [0.96, 1.0, 1.0], flashAmt: Math.pow(fo, 1.6) * 0.82, flash: [0.92, 0.97, 0.96], fade: 1 });
+    app.post.setBloom(0.18 + 0.28 * fo, 0.7, 0.78);
   };
   return s;
 }

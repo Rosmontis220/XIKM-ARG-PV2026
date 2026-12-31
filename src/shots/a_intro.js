@@ -411,22 +411,28 @@ export function shotPortal(app) {
     interior = new THREE.Group(); sc.add(interior); s.interior = interior;
     const dust = dustField(240, [9, 7, 6], 21, 0xdff6f4, 0.06, 0.9);
     dust.position.set(0, 0.3, -22); interior.add(dust);
-    const ghost = new THREE.MeshBasicMaterial({ color: 0xcfeef2, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
-    const halfH = 22 * Math.tan(20 * Math.PI / 180), halfW = halfH * 16 / 9;
-    for (let i = 0; i < 7; i++) {
-      const a = i / 7 * Math.PI * 2 + 0.4;
-      const g = instance(app, i % 2 ? 'ship_hero' : 'ship_carrier', ghost.clone());
-      g.material; // noop
-      forEachMat(g, (m) => { m.opacity = 0.42; });
-      addEdges(g, 0xe6fbff, 0.75, 26);
-      g.position.set(Math.cos(a) * 0.052 * halfW * 2.0 * 0.5, Math.sin(a) * 0.052 * halfH * 2.0 * 0.5, -22);
-      g.position.multiplyScalar(1.0);
-      g.rotation.z = a + Math.PI / 2;
-      g.scale.setScalar(0.32);
-      interior.add(g);
+    // 中心星门核：细环 + 放射刻度 + 分段弧 + 亮核（替代原先叠成一团的小舰群）
+    const coreGrp = new THREE.Group(); coreGrp.position.set(0, 0, -21); interior.add(coreGrp);
+    const ringMatA = new THREE.LineBasicMaterial({ color: 0xd6f6f4, transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ringMatB = new THREE.LineBasicMaterial({ color: 0xa9dfe2, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false });
+    const addLoop = (r, mat, n = 96, a0 = 0, a1 = Math.PI * 2) => {
+      const pts = [];
+      for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0)); }
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat); coreGrp.add(l); return l;
+    };
+    addLoop(2.15, ringMatA, 120); addLoop(1.38, ringMatB, 96);
+    addLoop(2.95, ringMatB, 36, 0.2, 1.25); addLoop(2.95, ringMatB, 36, 1.85, 2.7);
+    addLoop(2.95, ringMatB, 36, 3.4, 4.05); addLoop(2.95, ringMatB, 36, 4.7, 5.75);
+    {
+      const pts = [];
+      for (let k = 0; k < 48; k++) {
+        const a = k / 48 * Math.PI * 2, r0 = 2.15, r1 = k % 4 === 0 ? 2.62 : 2.4;
+        pts.push(new THREE.Vector3(Math.cos(a) * r0, Math.sin(a) * r0, 0), new THREE.Vector3(Math.cos(a) * r1, Math.sin(a) * r1, 0));
+      }
+      coreGrp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), ringMatB));
     }
-    coreGlow = namedGlow('teal', 0xeaffff, 0.5, 2.4); coreGlow.position.set(0, 0.0, -21); interior.add(coreGlow);
-    const coreGlow2 = namedGlow('white', 0xffffff, 0.55, 1.0); coreGlow2.position.set(0, 0.0, -20.5); interior.add(coreGlow2); s.core2 = coreGlow2;
+    coreGlow = namedGlow('teal', 0xeaffff, 0.42, 1.9); coreGlow.position.set(0, 0.0, -21); interior.add(coreGlow);
+    const coreGlow2 = namedGlow('white', 0xffffff, 0.62, 0.62); coreGlow2.position.set(0, 0.0, -20.5); interior.add(coreGlow2); s.core2 = coreGlow2;
 
     eclipse = screenQuad(ECLIPSE_FRAG, { uR: { value: 0.44 }, uAmt: { value: 1 }, uBoost: { value: 0 } }, { blending: THREE.AdditiveBlending, order: 5 });
     sc.add(eclipse);

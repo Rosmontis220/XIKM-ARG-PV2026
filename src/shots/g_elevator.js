@@ -46,7 +46,6 @@ function buildMats() {
 export function shotElevator(app) {
   const s = makeGL(app, 'elevator', 77.00, 82.40, 40, 0.1, 600);
   let lift, chr, doorL, doorR, shaft, landing, sun, lamp, endGlow, spillGlow, washGlow, beamA, beamB, railGlow, frontWall;
-  let hudWrap, hudCh, hudName, hudDots = [];
   let lastT = 77.0, joint = 0, shake = 0;
 
   s.build = () => {
@@ -179,21 +178,7 @@ export function shotElevator(app) {
     // ── 相机：正交（保留原片等距体素观感）──────────────────────────────────
     s.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500);
 
-    // ── DOM：右上角 DEV-03 楼层牌（电梯每过一层节缝换一个频道，CH01→CH07）──
-    const r = s.domRoot;
-    const dotHtml = Array.from({ length: 7 }, () => '<span style="display:inline-block;width:22px;height:4px;background:rgba(120,130,130,.34)"></span>').join('');
-    r.innerHTML = `
-      <div id="liftHud" style="position:absolute;left:1460px;top:64px;width:396px;padding:8px 0 11px 52px;text-align:right;opacity:0;color:#f1f4ef;background:linear-gradient(to left, rgba(6,9,11,.74) 0%, rgba(6,9,11,.48) 58%, rgba(6,9,11,0) 100%)">
-        <div class="slot" data-slot="liftDept" style="font-family:var(--f-mono);font-size:14px;letter-spacing:3px;color:rgba(232,238,228,.86)">${TXT.liftDept}</div>
-        <div style="margin-top:5px;display:flex;justify-content:flex-end;align-items:baseline;gap:12px">
-          <span id="liftCh" style="display:inline-block;font-family:var(--f-din);font-weight:800;font-size:68px;line-height:0.92;letter-spacing:2px;color:#f6f2e4;text-shadow:0 2px 16px rgba(0,0,0,.55);transform-origin:100% 80%">CH01</span>
-        </div>
-        <div style="height:2px;background:rgba(240,238,226,.44);margin:10px 0 8px auto;width:232px"></div>
-        <div id="liftName" class="slot" data-slot="liftCh1" style="font-family:var(--f-ui);font-size:21px;letter-spacing:2px;color:#f2efe4;text-shadow:0 2px 10px rgba(0,0,0,.6)">${TXT.liftCh1}</div>
-        <div id="liftDots" style="margin-top:13px;display:flex;justify-content:flex-end;gap:6px">${dotHtml}</div>
-      </div>`;
-    hudWrap = r.querySelector('#liftHud'); hudCh = r.querySelector('#liftCh'); hudName = r.querySelector('#liftName');
-    hudDots = [...r.querySelectorAll('#liftDots span')];
+    const r = s.domRoot; r.innerHTML = '';
   };
 
   // 上行曲线：线性为主 + 两端平滑（对应源码 900*progress²(3-2progress) 截取的一段）
@@ -295,30 +280,6 @@ export function shotElevator(app) {
     // 前后白闪：77.0 承接上一镜头的泛白；81.6 起泛白切入终卡（encode=1：线性渲染 → sRGB 输出）
     const fl0 = Math.pow(1 - seg(t, 77.0, 77.52), 1.8);
 
-    // ── 楼层牌：频道号 + 频道名 + 七格梯 + 换台闪烁 ─────────────────────────
-    const ch = chAt(t);
-    if (hudCh._ch !== ch) {
-      hudCh._ch = ch;
-      hudCh.textContent = 'CH' + String(ch).padStart(2, '0');
-      hudName.textContent = CH_NAMES[ch - 1];
-      hudName.dataset.slot = 'liftCh' + ch;
-      for (let i = 0; i < 7; i++) {
-        const on = i < ch;
-        hudDots[i].style.background = i === ch - 1 ? '#f8f4e4' : (on ? 'rgba(232,228,210,.56)' : 'rgba(120,130,130,.34)');
-        hudDots[i].style.boxShadow = i === ch - 1 ? '0 0 10px rgba(250,246,230,.65)' : 'none';
-      }
-    }
-    // 换台瞬间（跨过某道节缝 / 第一层亮起）闪一下：放大 + 提亮
-    let chFlash = Math.exp(-Math.max(t - 77.28, 0) * 7) * (t >= 77.28 ? 1 : 0);
-    if (ch > 1 && t >= JOINT_T[ch - 2]) chFlash = Math.max(chFlash, Math.exp(-(t - JOINT_T[ch - 2]) * 8));
-    hudCh.style.transform = `scale(${(1 + 0.13 * chFlash).toFixed(4)})`;
-    hudCh.style.color = `rgb(${Math.round(lerp(246, 255, chFlash))},${Math.round(lerp(242, 252, chFlash))},${Math.round(lerp(228, 244, chFlash))})`;
-    hudCh.style.textShadow = `0 2px 16px rgba(0,0,0,.55), 0 0 ${(26 * chFlash).toFixed(1)}px rgba(255,244,214,${(0.75 * chFlash).toFixed(3)})`;
-    hudName.style.opacity = (0.86 + 0.14 * chFlash).toFixed(3);
-    const hudIn = smooth(seg(t, 77.26, 77.62));
-    const hudOut = 1 - smooth(seg(t, 81.70, 82.04));
-    hudWrap.style.opacity = (hudIn * hudOut).toFixed(3);
-    hudWrap.style.transform = `translateY(${((1 - hudIn) * -10).toFixed(1)}px)`;
 
     app.post.set({
       grain: 0.045, vignette: 0.42 - 0.12 * doorGlowK, exposure: 1.04 + 0.06 * arriveK + 0.18 * doorGlowK + 0.3 * out,
