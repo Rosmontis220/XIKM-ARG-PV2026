@@ -135,28 +135,107 @@ function drawShelves(x, W, H, o) {
 
 // ── 半调网点照片（报纸配图）──────────────────────────────────────────────────
 function drawHalftone(x, W, H) {
+  // 先画一张灰度底图（正面编号牌人像：身高标尺墙 + 正面半身 + 胸前编号牌），再转成半调网点
+  const src = document.createElement('canvas'); src.width = W; src.height = H;
+  const g = src.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#cfcfcf'); bg.addColorStop(0.62, '#b8b8b8'); bg.addColorStop(1, '#8f8f8f');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // 身高标尺墙：横线 + 刻度
+  g.strokeStyle = 'rgba(38,38,38,0.5)'; g.lineWidth = 2;
+  g.textAlign = 'right'; g.font = 'bold 14px Georgia, serif';
+  for (let i = 0; i < 8; i++) {
+    const y = 40 + i * 37;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+    g.fillStyle = 'rgba(30,30,30,0.78)';
+    g.fillRect(0, y - 1.5, 22, 3);
+    g.fillText(String(190 - i * 10), W - 22, y - 6);
+  }
+  // 右侧墙面小黑牌（立案编号）
+  g.fillStyle = '#2a2a2a'; g.fillRect(W - 196, 56, 138, 48);
+  g.fillStyle = '#d6d6d6'; g.textAlign = 'center'; g.font = 'bold 14px Consolas, monospace';
+  g.fillText('EXHIBIT 00', W - 127, 78); g.fillText('FILE: INVALID', W - 127, 95);
+  // 背景暗角
+  const vg = g.createRadialGradient(W * 0.46, H * 0.42, H * 0.16, W * 0.5, H * 0.5, W * 0.68);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(16,16,16,0.46)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+
+  const cx = W * 0.455;
+  // 外套 / 肩膀
+  g.fillStyle = '#222222';
+  g.beginPath();
+  g.moveTo(cx - 150, H + 6); g.quadraticCurveTo(cx - 140, 212, cx - 64, 190);
+  g.lineTo(cx - 28, 176); g.lineTo(cx + 28, 176); g.lineTo(cx + 64, 190);
+  g.quadraticCurveTo(cx + 140, 212, cx + 150, H + 6); g.closePath(); g.fill();
+  // 外套高光与衣缝
+  g.strokeStyle = 'rgba(160,160,160,0.32)'; g.lineWidth = 5;
+  g.beginPath(); g.moveTo(cx - 110, 220); g.quadraticCurveTo(cx - 94, 270, cx - 98, H); g.stroke();
+  g.beginPath(); g.moveTo(cx + 110, 220); g.quadraticCurveTo(cx + 94, 270, cx + 98, H); g.stroke();
+  g.beginPath(); g.moveTo(cx, 212); g.lineTo(cx, 250); g.stroke();
+  // 领口
+  g.fillStyle = '#3c3c3c';
+  g.beginPath(); g.moveTo(cx - 36, 170); g.lineTo(cx, 214); g.lineTo(cx + 36, 170); g.lineTo(cx + 22, 163); g.lineTo(cx, 190); g.lineTo(cx - 22, 163); g.closePath(); g.fill();
+  // 脖子
+  g.fillStyle = '#6d6d6d';
+  g.beginPath(); g.moveTo(cx - 25, 138); g.lineTo(cx - 32, 184); g.quadraticCurveTo(cx, 202, cx + 32, 184); g.lineTo(cx + 25, 138); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(0,0,0,0.30)'; g.beginPath(); g.ellipse(cx, 156, 32, 14, 0, 0, Math.PI * 2); g.fill();
+  // 头部（略低，正面）
+  g.fillStyle = '#9c9c9c';
+  g.beginPath(); g.ellipse(cx, 92, 51, 63, 0, 0, Math.PI * 2); g.fill();
+  const fg = g.createLinearGradient(cx - 54, 36, cx + 54, 152);
+  fg.addColorStop(0, 'rgba(255,255,255,0.28)'); fg.addColorStop(0.45, 'rgba(120,120,120,0)'); fg.addColorStop(1, 'rgba(0,0,0,0.40)');
+  g.fillStyle = fg; g.beginPath(); g.ellipse(cx, 92, 51, 63, 0, 0, Math.PI * 2); g.fill();
+  // 耳朵
+  g.fillStyle = '#848484';
+  g.beginPath(); g.ellipse(cx - 52, 96, 8, 16, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(cx + 52, 96, 8, 16, 0, 0, Math.PI * 2); g.fill();
+  // 头发（短寸）
+  g.fillStyle = '#1b1b1b';
+  g.beginPath();
+  g.moveTo(cx - 52, 90); g.quadraticCurveTo(cx - 60, 24, cx, 22); g.quadraticCurveTo(cx + 60, 24, cx + 52, 90);
+  g.quadraticCurveTo(cx + 42, 58, cx + 22, 53); g.quadraticCurveTo(cx, 47, cx - 22, 53); g.quadraticCurveTo(cx - 42, 58, cx - 52, 90);
+  g.closePath(); g.fill();
+  // 低垂的眉眼
+  g.fillStyle = 'rgba(16,16,16,0.88)';
+  g.beginPath(); g.ellipse(cx - 21, 89, 13, 6, 0.08, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(cx + 21, 89, 13, 6, -0.08, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(200,200,200,0.42)';
+  g.fillRect(cx - 32, 81, 22, 3); g.fillRect(cx + 10, 81, 22, 3);
+  // 鼻影 / 嘴 / 下颌
+  g.fillStyle = 'rgba(0,0,0,0.26)';
+  g.beginPath(); g.moveTo(cx + 3, 92); g.lineTo(cx + 8, 115); g.lineTo(cx - 5, 117); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(20,20,20,0.78)'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(cx - 13, 129); g.quadraticCurveTo(cx, 126, cx + 13, 129); g.stroke();
+  g.fillStyle = 'rgba(0,0,0,0.18)';
+  g.beginPath(); g.ellipse(cx, 141, 26, 12, 0, 0, Math.PI * 2); g.fill();
+  // 胸前编号牌 + 双手
+  const bx = cx - 86, by = 220, bw = 172, bh = 68;
+  g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillRect(bx + 5, by + 8, bw, bh);
+  g.fillStyle = '#dcdcdc'; g.fillRect(bx, by, bw, bh);
+  g.strokeStyle = '#242424'; g.lineWidth = 3; g.strokeRect(bx, by, bw, bh);
+  g.fillStyle = '#161616'; g.textAlign = 'center'; g.font = 'bold 42px "Arial Narrow", Arial, sans-serif';
+  g.fillText('No. 0000', cx, by + 49);
+  g.fillStyle = '#8c8c8c';
+  g.beginPath(); g.ellipse(bx - 4, by + bh - 6, 17, 23, 0.32, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(bx + bw + 4, by + bh - 6, 17, 23, -0.32, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(0,0,0,0.28)';
+  g.fillRect(bx - 16, by + bh - 5, 24, 8); g.fillRect(bx + bw - 8, by + bh - 5, 24, 8);
+
+  // 采样 → 半调网点
+  const sd = g.getImageData(0, 0, W, H).data;
   const rnd = mulberry32(515);
   const sw = Math.ceil(W / 5), sh = Math.ceil(H / 5);
-  // 低分辨率灰度场
-  const lum = new Float32Array(sw * sh);
-  const blocks = [];
-  for (let i = 0; i < 11; i++) blocks.push({ x: rnd() * W, w: 18 + rnd() * 46, h: 40 + rnd() * 120 });
-  const dome = { x: W * 0.64, y: H * 0.42, r: H * 0.26 };
-  for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) {
-    const px = i * 5, py = j * 5;
-    let v = 0.74 - 0.20 * (py / H);                      // 天空
-    if (py > H * 0.70) v = 0.14 + 0.10 * rnd();          // 地面
-    for (const b of blocks) if (px > b.x && px < b.x + b.w && py > H - b.h && py < H * 0.88) v = Math.min(v, 0.16 + 0.12 * rnd());
-    const dd = Math.hypot(px - dome.x, (py - dome.y) * 1.1);
-    if (dd < dome.r) v = Math.min(v, 0.24 + 0.34 * (dd / dome.r));
-    if (px > W * 0.38 && px < W * 0.45 && py > H * 0.16 && py < H * 0.74) v = 0.12; // 塔
-    if (px > W * 0.74 && px < W * 0.79 && py > H * 0.30 && py < H * 0.74) v = 0.16; // 副塔
-    lum[j * sw + i] = clamp(v, 0.03, 0.92);
-  }
   x.fillStyle = '#d6d2c2'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#171712';
   for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) {
-    const v = lum[j * sw + i]; const r = (1 - v) * 3.55;
+    let v = 0, n = 0;
+    for (let dy = 1; dy < 5; dy += 2) for (let dx = 1; dx < 5; dx += 2) {
+      const px = Math.min(W - 1, i * 5 + dx), py = Math.min(H - 1, j * 5 + dy);
+      const k = (py * W + px) * 4;
+      v += (sd[k] * 0.299 + sd[k + 1] * 0.587 + sd[k + 2] * 0.114) / 255; n++;
+    }
+    v /= n;
+    const r = (1 - v) * 3.45;
     x.beginPath(); x.arc(i * 5 + 2.5, j * 5 + 2.5, Math.max(0.2, r), 0, TAU); x.fill();
   }
   // 轻微漏光 / 划痕
@@ -426,14 +505,14 @@ export function shotArchive(app) {
     // 右：小标题 + 三栏正文
     const sh = T(TXT.arcCSubHead, 812, 310, { cls: 'serif-en slot', size: 34, weight: 700, color: '#171712', ls: '0.02em' }); sh.dataset.slot = 'arcCSubHead'; root.appendChild(sh);
     rule(root, 812, 356, 1012, 1, '#2a2a22');
-    const cols = [];
-    const bodyTxt = (TXT.arcCBody + ' ').repeat(5);
-    for (let i = 0; i < 3; i++) {
-      const cx = 812 + i * 338, cw = 312;
-      const c = D(root, { position: 'absolute', left: cx + 'px', top: '372px', width: cw + 'px', height: '470px', overflow: 'hidden', paddingLeft: i > 0 ? '14px' : '0', borderLeft: i > 0 ? '1px solid rgba(40,40,32,.45)' : 'none', fontFamily: '"Palatino Linotype","Book Antiqua",Georgia,"Noto Serif SC",serif', fontSize: '15px', lineHeight: '1.56', color: 'rgba(26,26,21,.86)', textAlign: 'justify', boxSizing: 'border-box' });
-      c.textContent = bodyTxt; root.appendChild(c); cols.push(c);
+    const bodyEl = D(root, { position: 'absolute', left: '812px', top: '372px', width: '1012px', height: '452px', columnCount: '3', columnGap: '26px', columnRule: '1px solid rgba(40,40,32,.45)', columnFill: 'auto', fontFamily: '"Palatino Linotype","Book Antiqua",Georgia,"Noto Serif SC",serif', fontSize: '12.6px', lineHeight: '1.44', color: 'rgba(26,26,21,.9)', textAlign: 'justify', boxSizing: 'border-box', overflow: 'hidden' });
+    for (const para of String(TXT.arcCBody).split(/\n\s*\n/)) {
+      const pEl = document.createElement('p');
+      pEl.style.cssText = 'margin:0 0 6px 0;text-indent:1.4em;text-align:justify';
+      pEl.textContent = para;
+      bodyEl.appendChild(pEl);
     }
-    cols[0].classList.add('slot'); cols[0].dataset.slot = 'arcCBody';
+    bodyEl.classList.add('slot'); bodyEl.dataset.slot = 'arcCBody'; root.appendChild(bodyEl);
     // 底部
     rule(root, 96, 876, 1728, 1, '#27271f'); rule(root, 96, 880, 1728, 2.5, '#27271f');
     const bot = T(TXT.arcCBot, 1500, 894, { cls: 'ui slot', size: 13, weight: 600, ls: '0.16em', color: '#2b2b26', align: 'right', width: 324 }); bot.dataset.slot = 'arcCBot'; root.appendChild(bot);
@@ -451,7 +530,7 @@ export function shotArchive(app) {
       hA.style.transform = `translateY(${((1 - easeOutCubic(seg(lt, 0.0, 0.18))) * 14).toFixed(1)}px)`;
       hB.style.transform = `translateY(${((1 - easeOutCubic(seg(lt, 0.04, 0.22))) * 14).toFixed(1)}px)`;
       deck.style.opacity = seg(lt, 0.10, 0.24).toFixed(3);
-      cols.forEach((c, i) => { c.style.opacity = seg(lt, 0.06 + i * 0.05, 0.2 + i * 0.05).toFixed(3); });
+      bodyEl.style.opacity = seg(lt, 0.06, 0.22).toFixed(3);
       cap.style.opacity = bot.style.opacity = seg(lt, 0.14, 0.3).toFixed(3);
       paper.style.filter = `brightness(${(1 + 0.035 * Math.sin(lt * 46) + 0.025 * Math.sin(lt * 31)).toFixed(3)})`;
       grain.style.backgroundPosition = `${(Math.floor(lt * 110) * 61) % 190}px ${(Math.floor(lt * 110) * 29) % 190}px`;

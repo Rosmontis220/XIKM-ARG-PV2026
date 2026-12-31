@@ -45,7 +45,7 @@ function buildMats() {
 
 export function shotElevator(app) {
   const s = makeGL(app, 'elevator', 77.00, 82.40, 40, 0.1, 600);
-  let lift, chr, doorL, doorR, shaft, landing, sun, lamp, endGlow, spillGlow, washGlow, beamA, beamB, railGlow;
+  let lift, chr, doorL, doorR, shaft, landing, sun, lamp, endGlow, spillGlow, washGlow, beamA, beamB, railGlow, frontWall;
   let hudWrap, hudCh, hudName, hudDots = [];
   let lastT = 77.0, joint = 0, shake = 0;
 
@@ -97,7 +97,9 @@ export function shotElevator(app) {
     lift = new THREE.Group(); sc.add(lift);
     box(lift, 11, 0.8, 9, 0, -0.4, 0, [0.35, 0.35, 0.35]);                              // 底板
     for (let n = 0; n < 9; n++) box(lift, 0.04, 0.02, 8.6, -4.8 + n * 1.2, 0.03, 0, [0.65, 0.65, 0.65]); // 地板细棱 ×9
-    box(lift, 10.0, 2.5, 0.12, 0, 1.25, 4.35, [0.30, 0.30, 0.30]);                      // 前墙
+    frontWall = box(lift, 10.0, 2.5, 0.12, 0, 1.25, 4.35, [0.30, 0.30, 0.30]);         // 前墙（结尾推镜穿门时淡出）
+    frontWall.material = frontWall.material.clone();
+    frontWall.material.transparent = true;
     for (const x of [-5, 5]) {
       box(lift, 0.18, 3.0, 8.0, x, 1.5, 0, x < 0 ? [0.34, 0.35, 0.35] : [0.34, 0.35, 0.35]); // 侧墙
       box(lift, 0.12, 5.0, 0.12, x, 4, 0, [0.5, 0.51, 0.48]);                           // 侧立柱
@@ -246,13 +248,16 @@ export function shotElevator(app) {
 
     // 相机：绕轿厢环绕（方位 56°→15°）+ 先推近、结尾继续推近跟随角色进门
     const u = clamp((t - 77.0) / 5.4);
-    const az = lerp(0.98, 0.26, easeInOutCubic(seg(t, 77.0, 82.4)));
+    const az0 = lerp(0.98, 0.26, easeInOutCubic(seg(t, 77.0, 81.0)));
     const closeK = smooth(seg(t, 77.15, 79.7));
-    const inK = smooth(seg(t, 80.7, 82.3));   // 结尾不再拉远：视野继续收窄，跟着角色走向门
-    const viewH = lerp(26.6, 17.2, closeK) - 5.2 * inK;
-    const el = 0.42 + 0.13 * Math.sin(Math.PI * clamp((t - 77.0) / 4.3)) - 0.10 * inK;
-    // 视点跟随角色（chr 走向 -z 的门）， ty 从头部高度略降到胸口高度，营造“跟拍进门”
-    const tx = 0.0, ty = lift.position.y + 2.35 - 0.55 * inK, tz = -0.35 - 2.55 * inK;
+    // 结尾强推镜：门滑开的同时视野一路收到门洞大小，视点穿过门框进入走廊
+    const inK = Math.pow(smooth(seg(t, 81.15, 82.18)), 1.05);
+    const az = lerp(az0, 0.05, inK);
+    const viewH = lerp(lerp(26.6, 17.2, closeK), 5.9, inK);
+    const elBase = 0.42 + 0.13 * Math.sin(Math.PI * clamp((t - 77.0) / 4.3));
+    const el = lerp(elBase, 0.09, inK);
+    // 视点：先在轿厢中部跟随角色，最后落到门洞中心并越过门板平面（z=-4.25）进入走廊
+    const tx = 0.0, ty = lift.position.y + lerp(2.35, 3.08, inK), tz = lerp(-0.35, -5.45, inK);
     const dx = Math.sin(az) * Math.cos(el), dy = Math.sin(el), dz = Math.cos(az) * Math.cos(el);
     cam.position.set(tx + dx * 80 + jolt * 0.23, ty + dy * 80 + jolt * 0.1, tz + dz * 80);
     cam.up.set(0, 1, 0);
@@ -261,6 +266,11 @@ export function shotElevator(app) {
     const H = viewH / 2, W = H * 16 / 9;
     if (cam.top !== H) { cam.left = -W; cam.right = W; cam.top = H; cam.bottom = -H; cam.updateProjectionMatrix(); }
 
+    // 推镜穿门：前墙在镜头越过它之前淡出，避免挡住门洞与角色
+    const fwOp = 1 - smooth(seg(t, 81.42, 81.98));
+    frontWall.material.opacity = fwOp;
+    frontWall.visible = fwOp > 0.015;
+
     // 平行光跟随轿厢（阴影投在轿厢与周围井道上）
     sun.position.set(-18.8, lift.position.y + 2 + 61.8, 26.9);
     sun.target.position.set(0, lift.position.y + 2, 0);
@@ -268,7 +278,7 @@ export function shotElevator(app) {
     // 到达阶段光效：门缝先透光 → 门开走廊暖光涌入 → 整屏泛白
     const arriveK = smooth(seg(t, 80.35, 81.1));
     const doorGlowK = smooth(seg(t, 81.12, 82.05));
-    const out = Math.pow(smooth(seg(t, 81.62, 82.36)), 1.5);
+    const out = Math.pow(smooth(seg(t, 81.80, 82.38)), 1.5);
     endGlow.scale.setScalar(8 + 5 * doorGlowK);
     endGlow.material.opacity = 0.08 + 0.42 * doorGlowK;
     spillGlow.scale.setScalar(6 + 6 * doorGlowK + 8 * out);
@@ -306,7 +316,7 @@ export function shotElevator(app) {
     hudCh.style.textShadow = `0 2px 16px rgba(0,0,0,.55), 0 0 ${(26 * chFlash).toFixed(1)}px rgba(255,244,214,${(0.75 * chFlash).toFixed(3)})`;
     hudName.style.opacity = (0.86 + 0.14 * chFlash).toFixed(3);
     const hudIn = smooth(seg(t, 77.26, 77.62));
-    const hudOut = 1 - smooth(seg(t, 81.66, 82.06));
+    const hudOut = 1 - smooth(seg(t, 81.70, 82.04));
     hudWrap.style.opacity = (hudIn * hudOut).toFixed(3);
     hudWrap.style.transform = `translateY(${((1 - hudIn) * -10).toFixed(1)}px)`;
 

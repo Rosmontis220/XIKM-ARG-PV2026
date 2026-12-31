@@ -6,7 +6,7 @@ import { clamp, lerp, seg, env, smooth, easeOutCubic, easeInCubic, easeOutQuint,
 import { T } from '../core/dom.js';
 import { makeGL, makeDOM, gradQuad } from './_h.js';
 import { screenQuad, namedGlow, streakSprite, dustField, raySprite } from '../core/fx.js';
-import { instance, addEdges } from '../core/models.js';
+import { instance, instanceMapped, addEdges } from '../core/models.js';
 import { ringPanelTex, ringPanelAlphaTex, glitchTex, glowTex, streakTex } from '../core/tex.js';
 
 const TAU = Math.PI * 2;
@@ -26,7 +26,7 @@ export function shotRingplat(app) {
     sc.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     sc.environmentIntensity = 0.95;
     sc.add(new THREE.HemisphereLight(0xe4f0f0, 0x2c4044, 1.1));
-    const d1 = new THREE.DirectionalLight(0xfff2dc, 1.9); d1.position.set(16, 20, 6); sc.add(d1);
+    const d1 = new THREE.DirectionalLight(0xfff2dc, 1.55); d1.position.set(16, 20, 6); sc.add(d1);
     const d2 = new THREE.DirectionalLight(0xa9d8de, 0.7); d2.position.set(-18, 6, 12); sc.add(d2);
 
     kit = new THREE.Group(); sc.add(kit); s.kit = kit;
@@ -34,52 +34,25 @@ export function shotRingplat(app) {
     const steel = new THREE.MeshStandardMaterial({ color: 0x93a6a9, metalness: 0.78, roughness: 0.42, envMapIntensity: 1.0 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x33474c, metalness: 0.6, roughness: 0.45 });
     const glassM = new THREE.MeshStandardMaterial({ color: 0x8fb6ba, metalness: 0.9, roughness: 0.15, envMapIntensity: 1.4 });
-    const box = (w, h, d, x, y, z, m, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); kit.add(o); return o; };
+    const pearl = new THREE.MeshStandardMaterial({ color: 0xb4bfbb, metalness: 0.66, roughness: 0.26, envMapIntensity: 0.9 });
+    const lamp = new THREE.MeshBasicMaterial({ color: 0xfff5df });
 
-    // 中央塔楼（平台下方）
-    box(5.2, 26, 4.4, -0.6, 9.5, -15, dark);
-    box(5.8, 1.2, 5.0, -0.6, 17.2, -15, steel);
-    box(6.4, 0.8, 5.6, -0.6, 12.8, -15, steel);
-    for (let i = 0; i < 9; i++) box(0.22, 9.5, 0.5, -2.75 + i * 0.54, 7.4, -12.7, glassM);
-    for (let i = 0; i < 9; i++) box(0.16, 8.0, 0.4, -2.75 + i * 0.54, 21.5, -12.7, chrome);
-    box(6.0, 0.25, 0.6, -0.6, 19.6, -12.6, chrome);
-    // 侧翼副楼
-    box(3.2, 12, 3.6, -5.4, 5.0, -17, dark, 0, 0.25, 0);
-    box(2.6, 9, 3.0, 4.6, 3.8, -18, dark, 0, -0.3, 0);
-    box(2.6, 0.4, 3.2, 4.6, 8.5, -18, glassM, 0, -0.3, 0);
-    // 广场座椅阵列（多排）
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 14; c++) {
-      const x = -9 + c * 1.42 + (r % 2) * 0.3, z = 1.5 - r * 1.6;
-      box(1.05, 0.5, 0.5, x, 0.25, z, dark);
-      box(0.8, 0.12, 0.1, x, 0.58, z, chrome);
-    }
-    // 左侧竖向格栅墙
-    for (let i = 0; i < 46; i++) {
-      const z = 6 - i * 0.62, x = -9.6 - i * 0.16;
-      box(0.16, 13 + (i % 3) * 1.2, 0.1, x, 5.5 + (i % 3) * 0.6, z, i % 5 === 0 ? chrome : steel);
-    }
-    // 后景白色立柱与横梁
-    for (let i = 0; i < 6; i++) box(0.9, 22, 0.9, -6 + i * 2.6, 11, -24 - (i % 2) * 3, chrome);
-    box(16, 0.5, 1.2, -1, 15.5, -24, chrome); box(18, 0.4, 1.0, 0, 21.5, -25, steel);
-    // 地面
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshStandardMaterial({ color: 0x2a4045, metalness: 0.75, roughness: 0.3, envMapIntensity: 1.0 }));
-    floor.rotation.x = -Math.PI / 2; floor.position.y = 0; kit.add(floor);
-    // 左右侧结构
-    box(2.2, 16, 2.2, -10.5, 8, -10, dark); box(2.2, 16, 2.2, 9.8, 8, -11, dark);
-    box(9, 0.6, 0.8, -10.2, 13.5, -10, chrome); box(9, 0.6, 0.8, 9.4, 12.5, -11, steel);
-
-    // 悬浮环形平台（Blender GLB）
-    const plat = instance(app, 'platform', chrome);
-    plat.position.set(-0.8, 16.3, -14.5); plat.scale.setScalar(2.35); plat.rotation.set(0.24, 0.35, -0.10);
-    kit.add(plat); s.plat = plat;
-    const plat2 = instance(app, 'platform', steel);
-    plat2.position.set(-0.8, 14.4, -14.6); plat2.scale.setScalar(1.5); plat2.rotation.set(-0.1, 0.2, 0.05);
-    kit.add(plat2);
+    // Blender 生成的「审议厅」建筑剖面（review_chamber.glb）：中庭阶梯坐席 + 圆形主席台 + 悬挂环形灯环 + 后墙圆徽 + 两翼办公与楼梯
+    const mMap = { MChrome: chrome, MSteel: steel, MDark: dark, MPearl: pearl, MGlass: glassM, MLamp: lamp };
+    const bldg = instanceMapped(app, 'review_chamber', mMap, steel);
+    const C_D = 8.0;
+    const holder = new THREE.Group(); kit.add(holder);
+    bldg.position.set(0, 0, C_D * 0.5);            // 局部偏移：旋转轴落在建筑体量中心
+    holder.add(bldg);
+    holder.scale.set(1.56, 1.26, 1.30);            // 略微加宽：屋盖桁架与两翼剖面都能入画
+    holder.position.set(0.15, 0, -9.0);
+    s.holder = holder;
+    addEdges(bldg, 0xe6f6f4, 0.10, 42, true);
 
     // 光雾
-    haze1 = namedGlow('teal', 0xd6f2f2, 0.22, 16); haze1.position.set(11, 7, -22); sc.add(haze1);
-    haze2 = namedGlow('warm', 0xfff3da, 0.22, 16); haze2.position.set(15, 10, -30); sc.add(haze2);
-    sc.add(dustField(90, [30, 18, 20], 9, 0xd8eeee, 0.14, 0.5));
+    haze1 = namedGlow('teal', 0xd6f2f2, 0.22, 16); haze1.position.set(10, 9, -16); sc.add(haze1);
+    haze2 = namedGlow('warm', 0xfff3da, 0.22, 16); haze2.position.set(13, 11, -26); sc.add(haze2);
+    sc.add(dustField(90, [26, 20, 20], 9, 0xd8eeee, 0.14, 0.5));
 
     // ── DOM ──
     const r = s.domRoot;
@@ -103,11 +76,12 @@ export function shotRingplat(app) {
     bgQuad.userData.u.uTime.value = t;
     const cam = s.camera;
     const e = smooth(u) * 0.5 + u * 0.5;
-    cam.position.set(lerp(-1.8, 1.0, e), lerp(1.7, 2.4, e), lerp(16.5, 11.6, e));
-    cam.lookAt(lerp(-0.4, -0.2, e), lerp(6.6, 7.4, e), -14);
+    cam.position.set(lerp(-2.2, 1.3, e), lerp(2.0, 2.6, e), lerp(18.8, 17.2, e));
+    cam.lookAt(lerp(-0.5, 0.2, e), lerp(8.3, 8.5, e), -9.0);
     cam.rotation.z = lerp(-0.03, 0.02, e);
-    s.plat.rotation.y = 0.35 + Math.sin(lt * 0.5) * 0.08;
-    s.plat.position.y = 16.3 + Math.sin(lt * 1.1) * 0.18;
+    // 建筑缓慢摆转 + 轻微呼吸（低机位仰视，环形灯环与屋盖桁架在推镜中逐步抬起）
+    s.holder.rotation.y = Math.sin(lt * 0.42) * 0.06 - 0.05 + e * 0.10;
+    s.holder.position.y = Math.sin(lt * 1.05) * 0.06;
     haze1.scale.setScalar(16 + 3 * Math.sin(t * 1.7));
     haze2.scale.setScalar(16 + 3 * Math.sin(t * 1.3));
     // 左缘故障条
@@ -125,8 +99,8 @@ export function shotRingplat(app) {
     txtNo.style.opacity = tk.toFixed(3); txtRed.style.opacity = tk.toFixed(3);
     txtR1.style.opacity = tk.toFixed(3); txtR2.style.opacity = tk.toFixed(3);
     txtR1.style.transform = `translateX(${((1 - tk) * 24).toFixed(1)}px)`; txtR2.style.transform = `translateX(${((1 - tk) * 24).toFixed(1)}px)`;
-    app.post.set({ grain: 0.05, vignette: 0.32, exposure: 0.98 + 0.06 * u, sat: 0.72, contrast: 1.03, tint: [0.96, 1.0, 0.995], flashAmt: 0.35 * (1 - seg(t, 35.28, 35.44)), flash: [0.9, 0.98, 0.98], fade: 1 });
-    app.post.setBloom(0.24 + 0.08 * u, 0.7, 0.86);
+    app.post.set({ grain: 0.05, vignette: 0.32, exposure: 0.92 + 0.05 * u, sat: 0.72, contrast: 1.03, tint: [0.96, 1.0, 0.995], flashAmt: 0.35 * (1 - seg(t, 35.28, 35.44)), flash: [0.9, 0.98, 0.98], fade: 1 });
+    app.post.setBloom(0.22 + 0.06 * u, 0.7, 0.9);
   };
   return s;
 }
@@ -289,31 +263,32 @@ export function shotSlabs(app) {
   const HEL = { R: 6.8, H: 26, rise: 1.75, n: 8, step: 0.72, zC: -6 };
   s.build = () => {
     const sc = s.scene;
+    // 星空背景（仙后座星图）：缓慢推近 + 上移，替代原先的马赛克方块底
+    const starImg = app.images && app.images['arg/starfield.jpg'];
+    const starTex = new THREE.Texture(starImg || undefined);
+    starTex.colorSpace = THREE.SRGBColorSpace;
+    starTex.minFilter = THREE.LinearFilter; starTex.generateMipmaps = false;
+    starTex.needsUpdate = true;
     bgQuad = screenQuad(/* glsl */`
-      uniform float uT, uDark; varying vec2 vUv;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float blur(vec2 p, float s){ return (h(floor(p * s)) + h(floor(p * s) + 7.3) + h(floor(p * s) + 15.1)) / 3.0; }
+      uniform sampler2D uTex; uniform float uT, uDark, uZoom, uPan; varying vec2 vUv;
       void main(){
-        vec2 p = vUv; vec2 q = vec2(p.x * 16.0/9.0, p.y);
-        // 底色：米灰 → 青灰
-        vec3 cream = vec3(0.86, 0.89, 0.86), teal = vec3(0.42, 0.62, 0.65), deep = vec3(0.17, 0.31, 0.35);
-        float n1 = blur(q + vec2(uT * 0.02, 0.0), 6.0);
-        float n2 = blur(q * 1.7 - vec2(uT * 0.03, 0.01), 11.0);
-        vec3 c = mix(cream, teal, smoothstep(0.42, 0.78, n1 * 0.65 + n2 * 0.45 + (1.0 - p.y) * 0.25));
-        c = mix(c, deep, uDark * smoothstep(0.35, 0.85, n2 + p.x * 0.25));
-        // 顶部偏右强光
-        vec2 L = vec2(0.70, 0.96);
-        float d = length((p - L) * vec2(16.0/9.0, 1.0));
-        float sun = exp(-d * d * 6.0);
-        c = mix(c, vec3(1.0, 0.99, 0.95), sun * 0.8);
-        // 放射光束
-        float ang = atan(p.y - L.y, (p.x - L.x) * 1.777);
-        float ray = pow(max(0.0, sin(ang * 15.0 + 0.6)), 8.0) * exp(-d * 2.2) * 0.2;
-        c = mix(c, vec3(1.0, 0.985, 0.94), clamp(ray, 0.0, 1.0));
-        // 微微压暗边角
-        c *= 1.0 - 0.28 * smoothstep(0.55, 1.1, length((p - 0.5) * vec2(1.25, 1.0))) * (1.0 - 0.4 * uDark);
-        gl_FragColor = vec4(c, 1.0);
-      }`, { uT: { value: 0 }, uDark: { value: 0 } }, { order: -5 });
+        vec2 c = vUv - 0.5;
+        c.x *= 16.0 / 9.0;
+        // 缓慢漂移（模拟镜头仰拍时星空下沉）与推近
+        c += vec2(-0.006 * uPan, 0.035 * uPan);
+        c /= uZoom;
+        c.x /= 16.0 / 9.0;
+        vec2 uv = c + 0.5;
+        vec3 col = texture2D(uTex, uv).rgb;
+        // 压暗顶部与边角，整体略带青蓝
+        float vig = 1.0 - 0.42 * smoothstep(0.45, 1.05, length((vUv - 0.5) * vec2(1.22, 1.0)));
+        col *= vig;
+        col = mix(col, col * vec3(0.84, 0.99, 1.06), 0.55);
+        col *= 1.0 - 0.35 * uDark * smoothstep(0.0, 1.0, vUv.y * 0.6 + 0.25);
+        // 淡淡的星尘闪烁
+        col *= 0.97 + 0.03 * sin(vUv.y * 40.0 + uT * 1.7);
+        gl_FragColor = vec4(col, 1.0);
+      }`, { uTex: { value: starTex }, uT: { value: 0 }, uDark: { value: 0 }, uZoom: { value: 1.16 }, uPan: { value: 0 } }, { order: -5 });
     // screenQuad 默认 transparent=true 会进透明队列、在不透明浮板之后绘制并整屏盖住场景 → 背景设为不透明
     bgQuad.material.transparent = false; bgQuad.material.needsUpdate = true;
     sc.add(bgQuad);
@@ -360,6 +335,8 @@ export function shotSlabs(app) {
     const lt = t - 40.00; const u = clamp(lt / 3.36);
     bgQuad.material.uniforms.uT.value = t;
     bgQuad.material.uniforms.uDark.value = smooth(seg(t, 40.9, 42.4));
+    bgQuad.material.uniforms.uZoom.value = lerp(1.17, 1.05, u);
+    bgQuad.material.uniforms.uPan.value = lt;
     const cam = s.camera;
     // 相机：先平视偏上，再逐渐仰拍并拉远
     const tilt = smooth(seg(t, 40.25, 41.6));      // 0 平视 → 1 仰视
@@ -381,7 +358,7 @@ export function shotSlabs(app) {
     }
     for (const sh of shards) { sh.m.position.y = sh.p[1] + Math.sin(lt * 0.6 + sh.p[0]) * 0.2; sh.m.rotation.z = sh.r[2] + Math.sin(lt * 0.5 + sh.p[0]) * 0.06; }
     glows.forEach((g, i) => { g.material.opacity = [0.5, 0.3, 0.28][i] * (0.8 + 0.2 * Math.sin(t * 2 + i)); });
-    app.post.set({ grain: 0.06, vignette: 0.34, exposure: 0.9, contrast: 1.03, sat: 0.9, tint: [0.98, 1.0, 0.99], fade: 1, flashAmt: 0.6 * (1 - seg(t, 40.0, 40.14)), flash: [0.97, 1, 0.99] });
+    app.post.set({ grain: 0.055, vignette: 0.30, exposure: 1.02, contrast: 1.04, sat: 1.02, tint: [0.98, 1.0, 1.0], fade: 1, flashAmt: 0.6 * (1 - seg(t, 40.0, 40.14)), flash: [0.97, 1, 0.99] });
     app.post.setBloom(0.28, 0.72, 0.8);
   };
   return s;

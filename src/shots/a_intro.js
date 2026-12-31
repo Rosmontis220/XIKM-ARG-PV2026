@@ -28,21 +28,36 @@ export function shotIntro(app) {
       textShadow: '0 0 26px rgba(210,232,230,.32)', opacity: 0,
     });
     r.appendChild(brand);
-    // 片头徽标：整块用「档案员」头像图片替换（原适龄提示三行文字已废弃）
-    // 头像大面积为黑色，保留原徽标的描边圆角框 + 深色底，保证在纯黑背景上可读
+    // 片头徽标：英文免责声明（FBI WARNING 式黑底白字全大写告示，对应原片适龄提示位）
     badge = document.createElement('div');
     Object.assign(badge.style, {
-      position: 'absolute', left: '960px', top: '520px', height: '214px', marginLeft: '-145px', marginTop: '-107px',
-      border: '4px solid rgba(226,238,238,.92)', borderRadius: '16px', background: 'rgba(12,18,20,.92)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0, padding: '10px',
-      boxShadow: '0 0 24px rgba(160,220,220,.12)',
+      position: 'absolute', left: '960px', top: '520px', width: '1240px', height: '420px',
+      marginLeft: '-620px', marginTop: '-210px',
+      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+      opacity: 0, color: '#f3f5f3',
+      fontFamily: '"Arial", "Helvetica Neue", var(--f-ui)',
     });
-    const badgeImg = document.createElement('img');
-    badgeImg.src = new URL('./assets/arg/avatar_archivist.jpg', document.baseURI).href;
-    badgeImg.alt = '';
-    badgeImg.draggable = false;
-    Object.assign(badgeImg.style, { height: '182px', width: '182px', objectFit: 'cover', borderRadius: '10px', display: 'block' });
-    badge.appendChild(badgeImg);
+    const title = document.createElement('div');
+    title.textContent = 'DISCLAIMER';
+    Object.assign(title.style, {
+      fontSize: '44px', fontWeight: '700', lineHeight: '1', letterSpacing: '0.26em',
+      paddingLeft: '0.26em', marginBottom: '22px', textShadow: '0 0 18px rgba(240,248,246,.18)',
+    });
+    const rule = document.createElement('div');
+    Object.assign(rule.style, { width: '520px', height: '2px', background: 'rgba(243,245,243,.72)', marginBottom: '24px' });
+    const body = document.createElement('div');
+    body.textContent = 'THE FOLLOWING TRANSMISSION IS A WORK OF FICTION. ALL NAMES, DEPARTMENTS, CHANNELS, SEALS AND EVENTS DEPICTED HEREIN ARE INVENTED FOR THE ARCHIVE CIVILIZATION ARG AND REFER TO NO REAL PERSON, BODY OR INSTITUTION. UNAUTHORIZED REPRODUCTION, ALTERATION OR RE-ARCHIVING OF THIS RECORD WILL BE ENTERED AS INVALID AND MAY RESULT IN EXCLUSION FROM ALL PARTICIPATING CHANNELS.';
+    Object.assign(body.style, {
+      width: '1120px', fontSize: '25px', fontWeight: '700', lineHeight: '1.52', letterSpacing: '0.045em',
+      textAlign: 'center', textShadow: '0 0 14px rgba(240,248,246,.14)',
+    });
+    const ref = document.createElement('div');
+    ref.textContent = 'REFERENCE VIDEO: ARKNIGHTS — BATTLEPLAN ARCLIGHT';
+    Object.assign(ref.style, {
+      marginTop: '26px', fontSize: '16px', fontWeight: '600', letterSpacing: '0.22em',
+      color: 'rgba(243,245,243,.68)', paddingLeft: '0.22em',
+    });
+    badge.append(title, rule, body, ref);
     badge.classList.add('slot'); badge.dataset.slot = 'introBadge';
     r.appendChild(badge);
   };

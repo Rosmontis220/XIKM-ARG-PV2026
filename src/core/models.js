@@ -12,6 +12,27 @@ export function instance(app, name, material) {
   return g;
 }
 
+/** 克隆一份模型，按 GLB 内材质名分派到引擎材质（key 忽略大小写/符号），用于多材质建筑模型 */
+export function instanceMapped(app, name, matMap, fallback = null) {
+  const src = app.models[name];
+  if (!src) { const g = new THREE.Group(); g.name = name + '_missing'; g.userData.meshes = []; return g; }
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const table = {};
+  for (const k of Object.keys(matMap || {})) table[norm(k)] = matMap[k];
+  const g = src.clone(true);
+  const meshes = [];
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    const hit = table[norm(m && m.name)] || fallback;
+    if (hit) o.material = hit;
+    o.castShadow = false; o.receiveShadow = false;
+    meshes.push(o);
+  });
+  g.userData.meshes = meshes;
+  return g;
+}
+
 /** 为实例追加边缘线（EdgesGeometry LineSegments），返回 group */
 export function addEdges(g, color = 0xffffff, opacity = 0.8, threshold = 28, additive = true) {
   const lines = [];

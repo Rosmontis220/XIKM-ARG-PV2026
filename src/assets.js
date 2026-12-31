@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const MODEL_NAMES = ['chip', 'ship_hero', 'ship_carrier', 'engine_pod', 'tower', 'ring_station', 'platform', 'monolith'];
+export const MODEL_NAMES = ['chip', 'ship_hero', 'ship_carrier', 'engine_pod', 'tower', 'ring_station', 'platform', 'monolith', 'filing_office', 'review_chamber'];
 
 // public/assets 下的位图（相对 document.baseURI，与 f_archive.js 的 ARC() 约定一致）
 export const IMAGE_NAMES = [
-  'arg/avatar_silverfish.jpg', 'arg/avatar_archivist.jpg', 'arg/favicon.png',
+  'arg/avatar_silverfish.jpg', 'arg/avatar_archivist.jpg', 'arg/favicon.png', 'arg/starfield.jpg',
   'arg/icons/erase.png', 'arg/icons/kaifa.png', 'arg/icons/shourong.png', 'arg/icons/hex.png', 'arg/icons/hash.png', 'arg/icons/god.png',
   'arg/icons/erase_ink.png', 'arg/icons/kaifa_ink.png', 'arg/icons/shourong_ink.png', 'arg/icons/hex_ink.png', 'arg/icons/hash_ink.png', 'arg/icons/god_ink.png',
   'arg/stamps/stamp_1.jpg', 'arg/stamps/stamp_2.jpg', 'arg/stamps/stamp_3.jpg',

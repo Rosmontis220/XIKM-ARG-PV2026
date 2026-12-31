@@ -6,7 +6,7 @@ import { clamp, lerp, seg, env, smooth, easeOutCubic, easeInCubic, easeOutQuint,
 import { T, splitChars } from '../core/dom.js';
 import { makeGL, gradQuad } from './_h.js';
 import { screenQuad, namedGlow, streakSprite, dustField, lineSegs, raySprite } from '../core/fx.js';
-import { instance, addEdges, forEachMat } from '../core/models.js';
+import { instance, instanceMapped, addEdges, forEachMat } from '../core/models.js';
 import { cv, tex, glowTex, streakTex, gridTex } from '../core/tex.js';
 
 const TAU = Math.PI * 2;
@@ -779,7 +779,7 @@ export function shotTitle(app) {
 // ════════════════════════════════════════════════════════════════════════════
 export function shotHall(app) {
   const s = makeGL(app, 'hall', 31.40, 35.28, 42);
-  let bgQuad, kit, floor, lights, uiEls = [], svgHud, flareA, flareB, glints = [];
+  let bgQuad, kit, floor, lights, uiEls = [], svgHud, flareA, flareB;
   s.build = () => {
     const sc = s.scene;
     sc.fog = new THREE.Fog(0x6f8284, 30, 130);
@@ -791,7 +791,7 @@ export function shotHall(app) {
     sc.environment = envRT.texture;
     sc.environmentIntensity = 0.72;
     lights = new THREE.Group(); sc.add(lights);
-    const hemi = new THREE.HemisphereLight(0xdfe8e6, 0x3f5254, 0.5); sc.add(hemi);
+    const hemi = new THREE.HemisphereLight(0xdfe8e6, 0x3f5254, 0.72); sc.add(hemi);
     const d1 = new THREE.DirectionalLight(0xfff2dc, 1.25); d1.position.set(-14, 26, 18); sc.add(d1);
     const d2 = new THREE.DirectionalLight(0xbfe4ea, 0.75); d2.position.set(16, 9, -14); sc.add(d2);
 
@@ -799,51 +799,27 @@ export function shotHall(app) {
     floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x556566, metalness: 0.95, roughness: 0.18, envMapIntensity: 1.1 }));
     floor.rotation.x = -Math.PI / 2; sc.add(floor);
 
-    // 材质库
+    // 材质库（沿用原铬金属反光质感）
     const chrome = new THREE.MeshStandardMaterial({ color: 0xc2cccb, metalness: 1.0, roughness: 0.16, envMapIntensity: 1.15 });
     const steel = new THREE.MeshStandardMaterial({ color: 0x6d7d7f, metalness: 0.95, roughness: 0.32, envMapIntensity: 1.0 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x26373a, metalness: 0.85, roughness: 0.25, envMapIntensity: 1.2 });
     const pearl = new THREE.MeshStandardMaterial({ color: 0xc9cfca, metalness: 0.6, roughness: 0.25, envMapIntensity: 1.0 });
+    const glassM = new THREE.MeshStandardMaterial({ color: 0x8fb6ba, metalness: 0.9, roughness: 0.14, envMapIntensity: 1.35 });
     const lamp = new THREE.MeshBasicMaterial({ color: 0xfff7e2 });
 
     kit = new THREE.Group(); sc.add(kit); s.kit = kit;
-    const addModel = (n, mat, x, y, z, rx, ry, rz, scl) => { const g = instance(app, n, mat); g.position.set(x, y, z); g.rotation.set(rx, ry, rz); g.scale.setScalar(scl); kit.add(g); return g; };
-    // 大环结构（左前 / 远处）
-    addModel('ring_station', chrome, -7.5, 3.3, -9, 0.32, 0.2, 0.4, 0.62);
-    addModel('ring_station', pearl, 9.5, 9.0, -58, 0.9, 0.5, -0.3, 1.0);
-    // 引擎舱 & 舰体当机械件
-    addModel('engine_pod', chrome, 5.6, 2.0, 1.5, 0.2, 0.8, 0.1, 1.7);
-    addModel('engine_pod', steel, -10.5, 2.4, -24, 0.1, 2.2, 0.3, 2.6);
-    addModel('engine_pod', pearl, 2.5, 1.3, -20, 0.3, -0.6, 0.0, 1.3);
-    addModel('ship_carrier', chrome, -8.2, 2.6, -5, 0.15, 0.55, 0.1, 1.05);
-    addModel('ship_carrier', steel, 10.5, 6.6, -34, 0.3, -0.7, 0.35, 1.25);
-    addModel('ship_hero', pearl, -3.4, 1.2, -32, 0, 0.3, 0.05, 0.8);
-    addModel('ship_hero', chrome, 12.5, 2.0, -16, 0.1, -0.5, -0.2, 0.9);
-    addModel('tower', chrome, -15.5, -3.0, -18, 0, 0.4, 0.02, 0.55);
-    addModel('tower', pearl, 16.0, -3.0, -40, 0, 1.2, -0.02, 0.62);
-
-    // 程序化构件：头顶横梁管、侧壁机柜、立柱、桁架
-    const box = (w, h, d, x, y, z, mat, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); kit.add(m); return m; };
-    const cylM = (r, len, x, y, z, mat, rx = 0, ry = 0, rz = 0, seg = 28) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); kit.add(m); return m; };
-    // 头顶管廊（沿 Z 的圆管 + 横梁）
-    for (const [x, y, r, mat] of [[-4.2, 11.2, 0.55, chrome], [-2.2, 11.9, 0.4, steel], [2.8, 11.6, 0.5, chrome], [4.8, 12.2, 0.36, pearl], [0.4, 12.8, 0.3, steel]]) cylM(r, 90, x, y, -18, mat, Math.PI / 2, 0, 0);
-    for (const z of [6, -4, -14, -26, -40]) { box(18, 0.45, 0.7, 0, 11.6, z, steel); box(12, 0.3, 0.4, 1.5, 12.2, z - 1, chrome); }
-    // 两侧立柱与机柜
-    for (let i = 0; i < 9; i++) {
-      const z = 8 - i * 7.5;
-      box(1.1, 11, 1.1, -8.6 - (i % 2) * 1.2, 5.5, z, i % 3 ? steel : chrome);
-      box(1.3, 9.5, 1.3, 9.2 + (i % 3) * 0.8, 4.75, z - 2, i % 2 ? dark : steel);
-      box(3.0, 2.2, 4.2, -8.4, 1.1, z - 2.5, i % 2 ? pearl : dark, 0, 0.1 * (i % 3 - 1), 0);
-      box(2.6, 1.6, 3.4, 8.6, 0.85, z - 0.5, i % 2 ? chrome : steel, 0, -0.15 * (i % 3 - 1), 0);
-      if (i % 2 === 0) { box(0.2, 0.5, 2.2, -6.6, 2.2, z - 2.8, lamp); box(0.2, 0.3, 1.6, 7.0, 1.8, z - 0.5, lamp); }
-    }
-    // 右侧大弧形环路
-    const road = new THREE.Mesh(new THREE.TorusGeometry(27, 0.85, 12, 90), new THREE.MeshStandardMaterial({ color: 0xc8d4d3, metalness: 0.9, roughness: 0.18, envMapIntensity: 1.5 }));
-    road.rotation.x = Math.PI / 2; road.position.set(13, 1.6, -30); kit.add(road);
-    const road2 = new THREE.Mesh(new THREE.TorusGeometry(21, 0.35, 8, 80), dark); road2.rotation.x = Math.PI / 2; road2.position.set(10, 8.5, -34); kit.add(road2);
-    // 地面散落高光小块
-    for (let i = 0; i < 14; i++) { const g = { m: namedGlow('warm', 0xfff0d2, 0.55, 1.6) }; glints.push(g); }
-    // 前景发光体
+    // Blender 生成的「归档办事处」五层建筑剖面（filing_office.glb）：按 GLB 材质名映射到本镜头材质
+    const mMap = { MChrome: chrome, MSteel: steel, MDark: dark, MPearl: pearl, MGlass: glassM, MLamp: lamp };
+    const bldg = instanceMapped(app, 'filing_office', mMap, steel);
+    const B_D = 4.6;
+    const holder = new THREE.Group(); kit.add(holder);
+    bldg.position.set(0, 0, B_D * 0.5);            // 局部偏移：让旋转轴落在建筑体量中心
+    holder.add(bldg);
+    holder.scale.set(1.50, 1.12, 1.16);            // 略微加宽，剖面构图更稳
+    holder.position.set(1.5, 0, -9.8);
+    s.holder = holder;
+    addEdges(bldg, 0xdff3f0, 0.13, 42, true);
+    // 远处环境光斑
     flareA = namedGlow('warm', 0xfff3da, 0.36, 30); flareA.position.set(-17, 13, -34); sc.add(flareA);
     flareB = namedGlow('teal', 0xcdeff0, 0.22, 26); flareB.position.set(15, 8, -46); sc.add(flareB);
 
@@ -884,15 +860,15 @@ export function shotHall(app) {
     const lt = t - 31.40;
     const u = 0.5 - 0.5 * Math.cos(Math.PI * clamp(lt / 3.88));   // 缓入缓出的推镜
     const cam = s.camera;
-    cam.position.set(lerp(-2.2, 1.4, u), lerp(5.6, 3.4, u), lerp(38, 21, u));
-    const look = new THREE.Vector3(lerp(-0.8, 0.6, u), lerp(4.4, 3.2, u), -14);
+    cam.position.set(lerp(-1.0, 2.0, u), lerp(4.8, 4.4, u), lerp(36.0, 24.6, u));
+    const look = new THREE.Vector3(lerp(0.4, 1.7, u), lerp(8.2, 9.5, u), -9.8);
     cam.lookAt(look);
-    cam.rotation.z = lerp(-0.035, 0.03, u) + Math.sin(t * 0.6) * 0.004;
+    cam.rotation.z = lerp(-0.03, 0.02, u) + Math.sin(t * 0.6) * 0.004;
     bgQuad.userData.u.uTime.value = t;
-    // 呼吸感：结构轻微起伏
-    s.kit.position.y = Math.sin(t * 0.8) * 0.12;
-    s.kit.position.x = lerp(-4.2, 0.6, u);
-    s.kit.rotation.y = lerp(0.12, -0.04, u);
+    // 缓慢转台 + 轻微呼吸（让剖面纵深与室内层次在推镜中逐步显出）
+    s.holder.rotation.y = lerp(0.36, -0.10, u) + Math.sin(t * 0.7) * 0.012;
+    s.holder.position.y = Math.sin(t * 0.85) * 0.05;
+    s.kit.position.set(0, 0, 0);
     flareA.scale.setScalar(30 + 4 * Math.sin(t * 2.1));
     flareB.scale.setScalar(26 + 3 * Math.sin(t * 1.7 + 1));
     // UI 入场：白闪后从左滑入
@@ -903,10 +879,10 @@ export function shotHall(app) {
     const fl = 0.94 * (1 - smooth(seg(t, 31.40, 31.68)));
     const out = smooth(seg(t, 34.78, 35.28));
     app.post.set({
-      grain: 0.05, vignette: 0.34, exposure: 0.86 - 0.05 * u, contrast: 1.04, sat: 0.62, tint: [0.955, 1.0, 0.995],
+      grain: 0.05, vignette: 0.34, exposure: 1.0 - 0.04 * u, contrast: 1.04, sat: 0.64, tint: [0.955, 1.0, 0.995],
       flashAmt: fl, flash: [0.96, 0.99, 0.985], fade: 1 - out * 0.35, lift: [0.012, 0.016, 0.017],
     });
-    app.post.setBloom(0.22, 0.66, 0.92);
+    app.post.setBloom(0.2, 0.66, 0.92);
   };
   return s;
 }
