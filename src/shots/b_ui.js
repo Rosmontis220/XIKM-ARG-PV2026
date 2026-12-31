@@ -105,7 +105,11 @@ export function shotTablets(app) {
     // 底部重复小字
     foot = document.createElement('div');
     Object.assign(foot.style, { position: 'absolute', left: '0px', top: '838px', width: '2000px', height: '20px', fontFamily: 'var(--f-mono)', fontSize: '13px', letterSpacing: '2px', color: 'rgba(236,240,224,.42)', whiteSpace: 'nowrap', overflow: 'hidden' });
-    foot.textContent = Array.from({ length: 12 }, () => `${TXT.tabLabelB}      ${TXT.tabLabelC}      ${TXT.tabNo}      ${TXT.tabFooter}`).join('        ');
+    // 彩蛋（?eggs=0 可关）：底部滚动条藏一串 hex —— UTF-8 字节 e696b0e5b9b4e5bfabe4b990 解出「新年快乐」
+    const eggOn = !/[?&]eggs=0(&|$)/.test(location.search);
+    foot.textContent = Array.from({ length: 12 }, (_, i) => (eggOn && i === 2)
+      ? `${TXT.tabLabelB}      ${TXT.tabLabelC}      ${TXT.tabNo}      e696b0e5b9b4e5bfabe4b990      ${TXT.tabFooter}`
+      : `${TXT.tabLabelB}      ${TXT.tabLabelC}      ${TXT.tabNo}      ${TXT.tabFooter}`).join('        ');
     r.appendChild(foot);
 
     // 竖条定义：每列是一条“无限长条”——左一/左三顶端固定向下伸出、左二底端固定向上伸出、右侧一条静止

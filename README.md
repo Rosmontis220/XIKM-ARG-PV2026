@@ -128,10 +128,11 @@ node tools/export_video.mjs --out output/pv_1080p60.mp4
 - 字体使用系统自带的 `Bahnschrift` / `Segoe UI` / `Consolas` / 衬线字体（`Palatino Linotype`、`Georgia`、`Noto Serif SC` 等），字形与原片商用字体略有差异；
 - 部分画面文案为企划占位内容，统一在 `src/content.js` 中配置，可按需替换。
 
-## 彩蛋（2026 ARG，2 处）
+## 彩蛋（3 处）
 
 - 68.36–70.80 s 图标涡流镜头：图标簇中一枚瓦片为**兔耳金苹果**（兔穴 / 兔耳金苹果；图标按实物照描边生成，`public/assets/arg/icons/rabbit_apple.png`）；
 - 73.52–74.50 s 绿屏 CRT：右下文字上方逐行敲出**遗闻之钟计划**（Forgotten_Lore）招募公告里的 ASCII 沙漏，右侧日期 `27.01.01`。
+- 13.80–14.76 s 青灰浮片镜头：底部滚动条（`ABANDON·O  ABANDON·F  #01  RETAIN`）里夹进一串十六进制 `e696b0e5b9b4e5bfabe4b990`，按 UTF-8 字节解码为「新年快乐」。
 - 网址后加 `?eggs=0` 可整体关闭彩蛋；彩蛋不占文字槽位，不改时长与音频。
 
 ## 致谢
