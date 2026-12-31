@@ -556,6 +556,30 @@ export function shotArchive(app) {
     const t2 = T(TXT.arcD2, 950, 794, { cls: 'cond slot', size: 50, weight: 700, italic: true, ls: '0.02em', color: '#0f3d16', align: 'right', width: 860 }); t2.dataset.slot = 'arcD2'; root.appendChild(t2);
     const cur = D(root, { position: 'absolute', left: '1792px', top: '796px', width: '20px', height: '46px', background: '#0f3d16' });
     const src = T(TXT.arcDSrc, 96, 884, { cls: 'mono slot', size: 13, weight: 700, ls: '0.14em', color: 'rgba(12,52,18,.68)' }); src.dataset.slot = 'arcDSrc'; root.appendChild(src);
+    // 彩蛋（?eggs=0 可关）：遗闻之钟计划 · ASCII 沙漏，放在右下文字上方，逐行敲出；右侧接日期 27.01.01
+    const eggOn = !/[?&]eggs=0(&|$)/.test(location.search);
+    const HG = [
+      '@@@@@@@@@@@@@@@@@@@@',
+      '.#@=............-@#,',
+      ' +@0            8@x',
+      ' .S@+           =@S.',
+      '  .S@@@@@@@@@@@@S,',
+      '   .0@@@@@@@@@@0,',
+      '     -S@@@@@@S=',
+      '==== -0@@@@@@S- ========> 27.01.01',
+      '   .8@0: 80 ,0@0.',
+      '  .0@x   80   +@S,',
+      '  0@+   :S#-   +@S.',
+      ' +@0  ;0@@@@@S- 0@x',
+      '.#@=-0@@@@@@@@S--@#.',
+      '@@@@@@@@@@@@@@@@@@@@',
+    ];
+    let hgEl = null, hgN = -1;
+    if (eggOn) {
+      hgEl = document.createElement('pre');
+      Object.assign(hgEl.style, { position: 'absolute', left: '1460px', top: '462px', width: '360px', height: '250px', margin: '0', padding: '0', fontFamily: "Consolas, 'Cascadia Mono', 'Courier New', monospace", fontSize: '16px', lineHeight: '17.4px', fontWeight: '700', letterSpacing: '0px', color: '#0f3d16', textAlign: 'left', whiteSpace: 'pre', pointerEvents: 'none', overflow: 'hidden' });
+      root.appendChild(hgEl);
+    }
     // 鼠标箭头
     const cursor = document.createElement('div');
     cursor.style.cssText = 'position:absolute;left:0;top:0;width:34px;height:44px;transform-origin:0 0';
@@ -573,6 +597,10 @@ export function shotArchive(app) {
       cur.style.opacity = (done ? (Math.sin(lt * 34) > 0 ? 0.95 : 0.15) : 0).toFixed(2);
       band.style.transform = `translateY(${lerp(-160, 1120, clamp((lt - 0.05) / 0.85)).toFixed(1)}px)`;
       scan.style.opacity = (0.75 + 0.25 * Math.sin(lt * 88)).toFixed(3);
+      if (hgEl) {
+        const hn = Math.min(HG.length, Math.floor(seg(lt, 0.10, 0.60) * (HG.length + 0.02)));
+        if (hn !== hgN) { hgEl.textContent = HG.slice(0, hn).join('\n'); hgN = hn; }
+      }
       bg.style.filter = `brightness(${(1 + 0.05 * Math.sin(lt * 60)).toFixed(3)})`;
       grain.style.backgroundPosition = `${(Math.floor(lt * 100) * 47) % 190}px ${(Math.floor(lt * 100) * 83) % 190}px`;
       const mv = easeOutCubic(seg(lt, 0.0, 0.8));
